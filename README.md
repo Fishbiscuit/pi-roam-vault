@@ -51,6 +51,8 @@ Version **0.10.2-alpha.1** targets [AI Vault 5bbe9b09](https://github.com/0xStor
 
 Copy mode supports up to 4,096 UTF-8 files, 1 MiB per file, 16 MiB total and a 120,000-byte proposal. Additions and edits are supported. Deletions, hidden files, links, binaries and large repositories are outside this workflow.
 
-[Guest Pi](runner/README.md) · [Model relay](runner/live/README.md) · [Terminal and OpenCode](TERMINAL.md) · [Upstream MIT notice](AI-VAULT-LICENSE) · [NetworkX BSD notice](demo/LICENSE)
+[Guest Pi](runner/README.md) · [Model relay](runner/live/README.md) · [Terminal and OpenCode](TERMINAL.md)
 
-The AI Vault MIT and NetworkX BSD notices cover their respective upstream materials. No separate license is granted here for the original plugin code.
+## License
+
+Pi Roam Vault is licensed under the [MIT License](LICENSE). AI Vault retains its [MIT notice](AI-VAULT-LICENSE). NetworkX materials retain their [BSD 3-Clause license](demo/LICENSE).
