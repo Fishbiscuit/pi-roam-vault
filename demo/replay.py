@@ -1,4 +1,4 @@
-"""Re-run the two reviewed NetworkX patches locally. No model, VM or network."""
+"""Re-run the three reviewed NetworkX patches locally. No model, VM or network."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import argparse,hashlib,json,subprocess,sys
@@ -31,9 +31,12 @@ def replay(root):
     sample(root)
     target='networkx/algorithms/dag.py'
     proof=json.loads((HERE/'second.json').read_text())
+    latest=json.loads((HERE/'third.json').read_text())
+    check(latest['prior_reviewed']==proof['reviewed'],'Wrong parent for the queue optimization.')
+    proof['optimized']=latest['reviewed']
     original=hashes(root)
     for title,change,key in [('Original',None,'original'),('Feature','01-depth.patch','prior_reviewed'),
-                             ('Refactor','02-refactor.patch','reviewed')]:
+                             ('Refactor','02-refactor.patch','reviewed'),('Optimized','03-queue.patch','optimized')]:
         if change:
             patch=(HERE/change).read_bytes()
             check([l for l in patch.splitlines() if l.startswith((b'--- ',b'+++ '))]==
@@ -48,9 +51,19 @@ def replay(root):
                f'New depth cases: {count}/8 passed']
         check(tests.returncode==int(not change) and tests.stdout.splitlines()[:3]==lines,
               'Unexpected result in '+title+'\n'+tests.stdout[:1000]+tests.stderr[:1000])
+        if key in ('reviewed','optimized'):
+            probe=subprocess.run([sys.executable,'-I','-B',HERE/'queue_checks.py'],cwd=root,
+                                 text=True,capture_output=True,timeout=30)
+            if key=='reviewed':
+                check(probe.returncode!=0 and 'A zero-depth search created a work queue' in probe.stderr,
+                      'Expected the refactored baseline to allocate a queue at depth zero.')
+            else:
+                check(probe.returncode==0 and json.loads(probe.stdout)==latest['queue_checks'],
+                      'Queue behavior did not match the guest.')
+                lines.append('Queue checks: 16/16 passed')
         check(hashes(root)==expected,'Tests modified the trial files.')
         print(title.ljust(10), ' · '.join(lines))
-    print('Verified both reviewed patches. Only dag.py changed across 583 files.')
+    print('Verified all three reviewed patches. Only dag.py changed across 583 files.')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

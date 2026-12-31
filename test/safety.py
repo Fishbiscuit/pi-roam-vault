@@ -15,17 +15,32 @@ class Safety(unittest.TestCase):
     def refusal(self,f,*args):
         with self.assertRaises((OSError,ValueError)):f(*args)
     def test_offline_evidence(self):
-        # Synthetic values test the receipt parser only.
+        # These are the expected hashes, not a claim of guest execution.
         name="bin/ai_vault_activity.py"
+        source="f12d820a3615fa305e4c7ae5a10f67f0aaae429066cd9b0d7e7bb952b2052fca"
+        first="32b4970aa0d5bb2269587110c170579acdcde682728521085dd5192b8a136e70"
+        second="e512ae61901718251be8aff0f9b9dc1e73ae203a9cd347bcec7b8d2dbe9411ab"
         event=dict(engine="Pi coding agent",platform="linux",architecture="arm64",version="1.10.0",
-            model="offline scripted provider",originalsPreserved=True,pid=27,edited=name,sha256="a"*64,
-            tools=["bash","read","edit","bash","edit","bash"],tests=[2,3,4])
-        job=dict(hashes={name:"b"*64,"test.py":"c"*64},after={name:"a"*64,"test.py":"c"*64},candidate="temporary",network="loopback")
-        self.assertEqual(pi_evidence(event,"offline",job),event["tools"])
-        for key,value in dict(platform="darwin",architecture="x64",model="autonomous",tools=["read"],pid=0,tests=[4],sha256="d"*64).items():
-            self.refusal(pi_evidence,{**event,key:value},"offline",job)
-        for values in (dict(network="guest"),dict(candidate=None),dict(after={name:"a"*64,"test.py":"e"*64})):
-            self.refusal(pi_evidence,event,"offline",{**job,**values})
+            model="offline scripted provider",originalsPreserved=True,pid=27,edited=name,sha256=first,
+            tools=["bash","read","edit","bash","edit","bash"],tests=[2,3,4],turnCount=1,continued=False)
+        job=dict(hashes={name:source,"test.py":"c"*64},after={name:first,"test.py":"c"*64},
+                 candidate="temporary",network="loopback")
+        self.assertEqual(pi_evidence(event,"offline",job,1),event["tools"])
+        for key,value in dict(platform="darwin",architecture="x64",model="autonomous",tools=["read"],
+                              pid=0,tests=[4],sha256="d"*64).items():
+            self.refusal(pi_evidence,{**event,key:value},"offline",job,1)
+        for values in (dict(network="guest"),dict(candidate=None),dict(after={name:first,"test.py":"e"*64}),
+                       dict(hashes={name:"b"*64,"test.py":"c"*64})):
+            self.refusal(pi_evidence,event,"offline",{**job,**values},1)
+        forged="a"*64
+        self.refusal(pi_evidence,{**event,"sha256":forged},"offline",{**job,"after":{name:forged,"test.py":"c"*64}},1)
+        continuation={**event,"sha256":second,"tools":["read","bash","edit","bash"],
+                      "tests":[4,4],"turnCount":2,"continued":True}
+        followup={**job,"hashes":job["after"],"after":{name:second,"test.py":"c"*64}}
+        self.assertEqual(pi_evidence(continuation,"offline",followup,2),continuation["tools"])
+        self.refusal(pi_evidence,continuation,"offline",{**followup,"hashes":job["hashes"]},2)
+        self.refusal(pi_evidence,{**continuation,"sha256":forged},"offline",
+                     {**followup,"after":{name:forged,"test.py":"c"*64}},2)
     def test_provider_evidence(self):
         event=dict(engine="Pi coding agent",platform="linux",architecture="arm64",version="1.10.0",
             transport="AI Vault proxy",tools=[dict(name="bash",error=True)])

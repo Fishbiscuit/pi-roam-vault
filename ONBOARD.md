@@ -8,11 +8,25 @@ This is an experimental folder plugin for a dedicated test installation. For a q
 
 * Use Apple Silicon, macOS 26+, native Python 3.9+, Lima 2.3+, rsync 3.5.2+, jq and zsh. For NetworkX, use Python 3.11+ on both systems. Apple Container is optional.
 * Install Pi Roam 1.10.0 with its Mac command-line tools and Pi coding agent 1.10.0. The setup check looks in the default Mac Pi installation. The guest requires the official Linux ARM64 Node 22.24.0 tar.xz. The provisioner checks the archive and executable hashes.
-* Set up a dedicated encrypted test volume with [AI Vault](https://github.com/0xStorm1337/ai-vault). Review [the compatibility warning](SECURITY.md) first. This plugin checks files from [revision 654123f](https://github.com/0xStorm1337/ai-vault/tree/654123fc6d7721b0ea89dc473821a88facbb0460). Avoid changing an existing Vault or bypassing a mismatch.
+* Set up a dedicated encrypted test volume with [AI Vault](https://github.com/0xStorm1337/ai-vault). Review [the privacy limits](SECURITY.md) first. This plugin checks files from [revision 5bbe9b09](https://github.com/0xStorm1337/ai-vault/tree/5bbe9b09e6bbcea45faf7affc585363cfd44cf44). Avoid changing an existing Vault or bypassing a mismatch.
 * Live ChatGPT runs require a compatible signed-in Mac client and a supported model. They send content to OpenAI and can use account quota. The offline sample uses a scripted model.
 * Work from a trusted local checkout of this plugin. Keep its directory, the source project, the Roam instance and the private configuration separate. Use absolute paths with no symlinks.
 
 Choose **one** enrollment below. For the video project go to [NetworkX](#enroll-a-larger-public-project) after checking readiness. Then follow [the native install](#install-in-a-separate-pi-roam-instance).
+
+## Upgrading from the earlier alpha
+
+1. Finish pending work, review any exports and stop the earlier guest and relay. Remove the old folder plugin from its instance. Keep its configuration, encrypted image and reviews intact.
+2. Prepare a separate checkout of the pinned AI Vault revision. For example, with Git from a trusted parent directory
+
+```sh
+git clone --no-checkout https://github.com/0xStorm1337/ai-vault.git ai-vault-tested
+git -C ai-vault-tested checkout --detach 5bbe9b09e6bbcea45faf7affc585363cfd44cf44
+export VAULT_CHECKOUT="$PWD/ai-vault-tested"
+```
+
+3. Return to the new plugin directory. Choose a fresh private configuration, Pi directory and project alias. Enroll a clean export of the version you want to continue from. Install the new plugin, create a new machine and reapprove the session. Re-enroll any optional profiles separately.
+4. The upstream directory guard now rejects the old in-volume source path. This build refuses to rebind earlier copies or rewrite their receipts. Do not edit hashes, VM markers or bindings to force a migration. The offline demo works with no guest.
 
 ## Check readiness
 

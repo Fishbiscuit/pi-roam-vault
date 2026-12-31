@@ -1,6 +1,6 @@
 # No caller command strings. The process receives a closed operation and fixed argv.
 source "$AI_VAULT_HOME/shell/ai-sandbox.zsh" || exit 1
-cd "$ROAM_SOURCE" || exit 1
+if [[ "$1" != stop ]]; then cd "$ROAM_SOURCE" || exit 1; fi
 case "$1" in
   copy) vault --name "$ROAM_VM" --copy --no-proxy /usr/bin/true || exit 1 ;;
   pull) vault-pull --name "$ROAM_VM" "$2" || exit 1 ;;

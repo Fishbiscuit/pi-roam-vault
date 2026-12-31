@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "backend"))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "profiles"))
-from engine import check_argv, checkcfg, digest, private, read, safe, scan
+from engine import check_argv, checkcfg, digest, manifest, private, read, safe, scan
 from profile_backend import LOCAL_IMAGE
 from provision import from_archive
 
@@ -208,7 +208,7 @@ def check_source(args):
     if not args.project.exists():
         require(args.sample, "Choose an existing project or use --sample to create one")
         if args.chatgpt_relay:
-            public = read(HERE / "test/guest-observed.json")["source"]
+            public = read(HERE / "test/sample-source.json")
             require(all(digest(safe(args.upstream / name).read_bytes()) == expected
                         for name, expected in public.items() if name != "tests/test_roam.py"),
                     "The upstream inputs differ from the public MIT sample")
@@ -217,17 +217,9 @@ def check_source(args):
             "Choose a populated project with files matching the Vault copy rules")
     files = scan(args.project, True)
     require(files, "Choose a populated project with files matching the Vault copy rules")
-    if args.sample:
-        require((args.project / "tests/test_roam.py").is_file(), "Choose an unused sample project path")
-        names = {"LICENSE", "README.md", "bin/ai_vault_activity.py", "tests/test_roam.py", "tests/verify-activity.py"}
-        require(set(files) == names
-                and all((args.project / name).read_bytes() == (args.upstream / name).read_bytes()
-                        for name in names - {"tests/test_roam.py"}), "Sample path already contains a different project")
-    if args.chatgpt_relay and not getattr(args,"public_project",False):
-        public = read(HERE / "test/guest-observed.json")["source"]
-        require(set(files) == set(public)
-                and all(digest(safe(args.project / name).read_bytes()) == expected for name, expected in public.items()),
-                "Use a pristine public MIT sample for the ChatGPT relay")
+    if args.sample or args.chatgpt_relay and not getattr(args, "public_project", False):
+        public = read(HERE / "test/sample-source.json")
+        require(manifest(files) == public, "Use a pristine public MIT sample for the activity-parser trial")
 
 
 def enroll(args, lima, rsync, confirm=input, execute=run_local):

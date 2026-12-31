@@ -8,15 +8,13 @@ import os
 import pwd
 import re
 import secrets
-import socket
 import ssl
 import subprocess
-import threading
 import time
 import types
 from urllib.parse import parse_qsl, urlsplit
 
-from relay import BOOT_ID, LOOPBACK, PROXY_PIN, VM_NAME, load_pinned, record_activity, require, reverse_tunnel
+from relay import BOOT_ID, LOOPBACK, PROXY_PIN, VM_NAME, load_pinned, record_activity, require, reverse_tunnel, scoped_proxy
 
 
 # Each route is a subset of Roman's pinned stock routes, including the subset of
@@ -260,51 +258,12 @@ def verify_trust(context):
             and bool(context.get_ca_certs()), "Missing trusted system TLS roots")
 
 
-@contextmanager
 def native_proxy(module, plan, spec, key, capability, activity):
-    class ScopedServer(module.ProxyServer):
-        def __init__(self):
-            self.clients = set()
-            self.client_lock = threading.Lock()
-            self.closing = False
-            super().__init__((LOOPBACK, 0), capability, {plan.provider: spec},
-                             {plan.provider: key}, {}, [], activity=activity)
-            self.RequestHandlerClass = guarded_handler(module, plan, capability)
-
-        def process_request_thread(self, request, client_address):
-            with self.client_lock:
-                if self.closing:
-                    self.shutdown_request(request)
-                    self._slots.release()
-                    return
-                self.clients.add(request)
-            try:
-                super().process_request_thread(request, client_address)
-            finally:
-                with self.client_lock:
-                    self.clients.discard(request)
-
-        def close_clients(self):
-            with self.client_lock:
-                self.closing = True
-                active = tuple(self.clients)
-            for request in active:
-                try:
-                    request.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-
-    with ScopedServer() as server:
-        verify_trust(server.ssl_context)
-        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1},
-                                  daemon=True, name="roam-vault-native-provider")
-        thread.start()
-        try:
-            yield server.server_port
-        finally:
-            server.close_clients()
-            server.shutdown()
-            thread.join()
+    return scoped_proxy(
+        module, (LOOPBACK, 0), capability, {plan.provider: spec}, {plan.provider: key}, {}, [],
+        activity=activity, name="roam-vault-native-provider",
+        handler=guarded_handler(module, plan, capability), check_tls=verify_trust,
+    )
 
 
 @contextmanager

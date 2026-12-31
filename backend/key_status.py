@@ -7,7 +7,7 @@ import sys
 import threading
 
 
-ACTIONS_PIN = "a42de8e44fbc2b72059e7f901ec4486be9be2f2dbaad915c3b0f45e659844cdd"
+ACTIONS_PIN = "71b564e04cd9c454a18c0831807c33e33b2ac100dfa1801d1c67271e5c0ab9b6"
 FRAMEWORK = "/System/Library/Frameworks/Security.framework/Security"
 STOCK_KEYS = {
     "anthropic": ("Anthropic", "ANTHROPIC_API_KEY"),

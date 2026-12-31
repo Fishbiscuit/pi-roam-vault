@@ -7,6 +7,7 @@ handler run against synthetic keys and in-memory HTTP transport.
 
 import argparse
 from contextlib import nullcontext
+from email.message import Message
 from io import BytesIO
 import json
 import os
@@ -143,10 +144,7 @@ def proxy_boundary(module, activity, services, keys, rule, target, key, audit_pa
     class Response:
         status = 200
         reason = "OK"
-        headers = ()
-
-        def getheader(self, _header, default=None):
-            return default
+        headers = Message()
 
         def getheaders(self):
             return [("Content-Length", "2")]

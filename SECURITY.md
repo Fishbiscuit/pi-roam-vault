@@ -4,9 +4,11 @@ Use the alpha on a dedicated test Mac with disposable public code. It has not ha
 
 ## Compatibility
 
-The actual guest tests used [AI Vault 654123f](https://github.com/0xStorm1337/ai-vault/tree/654123fc6d7721b0ea89dc473821a88facbb0460). The plugin compares selected files with [backend hashes](upstream.json) and [desktop hashes](desktop.json). These checks detect changes to those files only. They do not authenticate the entire installation.
+The Linux integration targets [AI Vault 5bbe9b09](https://github.com/0xStorm1337/ai-vault/tree/5bbe9b09e6bbcea45faf7affc585363cfd44cf44). [Changes since the previous pin](https://github.com/0xStorm1337/ai-vault/compare/654123fc6d7721b0ea89dc473821a88facbb0460...5bbe9b09e6bbcea45faf7affc585363cfd44cf44) cover host directories, copy exclusions, staged transfers, Git metadata, the proxy and activity handling. The plugin verifies [core files](upstream.json) and, when enabled, [desktop files](desktop.json). Pin checks cover selected files. Trust the rest of the Mac installation separately.
 
-[Later upstream changes](https://github.com/0xStorm1337/ai-vault/compare/654123fc6d7721b0ea89dc473821a88facbb0460...5bbe9b09e6bbcea45faf7affc585363cfd44cf44) include security fixes and changes to copying, provider routing and the dashboard. Current upstream compatibility has not been verified. Keep production Vault installations updated. Do not downgrade an existing installation, substitute hashes or use this trial with sensitive data. The offline replay works without installing AI Vault.
+The newer guard rejects projects under the encrypted volume. The broker checks the real project against upstream policy and keeps its reviewed baseline encrypted. During initial copy and pull it reconstructs only that baseline in a private temporary directory in the Mac configuration. The guest has no mount to that directory. The broker removes it on normal completion or handled failure. An abrupt interruption can leave a plaintext copy behind. A leftover directory blocks reuse. Inspect it locally with the guest and all operations stopped. Never substitute a symlink or change an old VM's copy marker.
+
+The Roam integration uses separate activity preferences in its private configuration. Copy jobs require recording, with automatic deletion off. Keep this in mind if you disable logging in the standalone AI Vault dashboard. The upstream app outside Roam follows its own settings. See [Roman’s security policy](https://github.com/0xStorm1337/ai-vault/blob/5bbe9b09e6bbcea45faf7affc585363cfd44cf44/SECURITY.md) for upstream limits.
 
 ## What can read or change data
 

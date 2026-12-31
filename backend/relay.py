@@ -10,6 +10,7 @@ import re
 import secrets
 import select
 import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -19,8 +20,8 @@ import types
 
 
 LOOPBACK = "127.0.0.1"
-PROXY_PIN = "da79258eb0c842eb60f913a4cad547b44b43164041b17dedf0ff936969872346"
-ACTIVITY_PIN = "5cc2b6b92397b85d5212c0e8311b4063c41333c7341aeca5120b0aa1c79d37fe"
+PROXY_PIN = "0c80c4bfbdfd8d125d8e6fea055cb261374afe1098acfb8d0337049b05e2690a"
+ACTIVITY_PIN = "f12d820a3615fa305e4c7ae5a10f67f0aaae429066cd9b0d7e7bb952b2052fca"
 EVENT_LIMIT = 128
 DENIAL_LABELS = frozenset({
     "route_not_allowed", "unauthorized", "unknown_provider", "proxy_busy",
@@ -217,21 +218,54 @@ def record_activity(v):
 
 
 @contextmanager
-def host_proxy(v, lease, capability, activity):
-    module = load_pinned(v, "bin/ai-proxy", PROXY_PIN)
-    spec = replace(module.PROVIDERS["openai"], allowed_routes=(("POST", re.compile(r"/v1/responses")),))
-    with module.ProxyServer(
-        (LOOPBACK, 0), capability, {"openai": spec}, {"openai": lease.token},
-        {"openai": (LOOPBACK, lease.port, False)}, [], activity=activity,
-    ) as server:
+def scoped_proxy(module, *args, name, handler=None, check_tls=None, **kwargs):
+    clients = set()
+    lock = threading.Lock()
+
+    class ScopedServer(module.ProxyServer):
+        def process_request(self, request, client_address):
+            with lock:
+                clients.add(request)
+            return super().process_request(request, client_address)
+
+        def shutdown_request(self, request):
+            try:
+                super().shutdown_request(request)
+            finally:
+                with lock:
+                    clients.discard(request)
+
+    with ScopedServer(*args, **kwargs) as server:
+        if handler is not None:
+            server.RequestHandlerClass = handler
+        if check_tls is not None:
+            check_tls(server.ssl_context)
         worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1},
-                                  daemon=True, name="roam-vault-relay")
+                                  daemon=True, name=name)
         worker.start()
         try:
             yield server.server_port
         finally:
             server.shutdown()
             worker.join()
+            with lock:
+                active = tuple(clients)
+            for request in active:
+                try:
+                    request.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+
+@contextmanager
+def host_proxy(v, lease, capability, activity):
+    module = load_pinned(v, "bin/ai-proxy", PROXY_PIN)
+    spec = replace(module.PROVIDERS["openai"], allowed_routes=(("POST", re.compile(r"/v1/responses")),))
+    with scoped_proxy(
+        module, (LOOPBACK, 0), capability, {"openai": spec}, {"openai": lease.token},
+        {"openai": (LOOPBACK, lease.port, False)}, [], activity=activity, name="roam-vault-relay",
+    ) as port:
+        yield port
 
 
 def ssh_argv(v, port):

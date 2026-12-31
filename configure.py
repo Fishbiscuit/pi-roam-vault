@@ -3,7 +3,7 @@ from pathlib import Path
 import os,sys,argparse,shutil,tempfile,getpass,json,subprocess
 here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here/"backend"))
-from engine import Engine,checkcfg,private,safe,read,save,folder,need,scan,digest,check_argv,manifest
+from engine import Engine,checkcfg,private,safe,read,save,folder,need,scan,digest,check_argv,manifest,guard_project
 os.umask(0o077)
 parser=argparse.ArgumentParser()
 parser.add_argument("--config",type=Path,default=Path.home()/".config/pi-roam-vault")
@@ -75,11 +75,12 @@ def main():
             need(a.alias not in cfg["projects"],"Alias already enrolled")
             source=Path(os.path.abspath(a.source))
             need(source.resolve()==source and source.is_dir())
+            guard_project(cfg,source)
             project=dict(source=str(source),test=check_argv(a.test),providers=a.ai_providers,agent=a.agent,provider=a.provider,model=a.model,command=a.command)
             need(not a.public_project or a.chatgpt_relay,"Use --public-project with --chatgpt-relay")
             if a.chatgpt_relay:
                 items=manifest(scan(source,True))
-                need(a.public_project or items==read(here/"test/guest-observed.json")["source"],"Confirm a public project with --public-project")
+                need(a.public_project or items==read(here/"test/sample-source.json"),"Confirm a public project with --public-project")
                 project.update(chatgptRelay=True,publicTree=digest(json.dumps(items,sort_keys=True).encode()))
             need(not a.ai_providers or a.agent=="provider","Enable provider mode to use this setting")
             if a.service:

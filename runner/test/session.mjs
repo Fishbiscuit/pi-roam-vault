@@ -1,11 +1,14 @@
 /** An actual Pi RPC conversation across three private work directories. */
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { run } from "../provider.mjs";
 
 assert.ok(process.argv[2], "Supply the trusted local Pi package root");
@@ -51,6 +54,43 @@ const server = createServer(async (req, res) => {
   }
 });
 
+async function checkParserConversation(upstream) {
+  // Each turn sees a different copy directory, as in the guest broker.
+  const first = join(workspaceRoot, "parser-first");
+  const second = join(workspaceRoot, "parser-second");
+  const archive = join(workspaceRoot, "parser-session");
+  await mkdir(archive, { mode: 0o700 });
+  const execute = promisify(execFile);
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: workspaceRoot,
+    ROAM_PI_SESSION_DIR: archive, LANG: "C.UTF-8" };
+  const timeout = 75_000;
+  await execute("/usr/bin/python3", ["-I", "-B",
+    fileURLToPath(new URL("../../test/real_project.py", import.meta.url)), upstream, first], { env, timeout });
+  const offline = fileURLToPath(new URL("../offline.mjs", import.meta.url));
+  const runOffline = async (project, followup) => {
+    const { stdout } = await execute(process.execPath, [offline, process.argv[2], project], {
+      env: { ...env, ...(followup ? { ROAM_PI_FOLLOWUP: "1" } : {}) }, timeout,
+    });
+    return JSON.parse(stdout);
+  };
+  const initial = await runOffline(first, false);
+  assert.deepEqual(initial.tests, [2, 3, 4]);
+  assert.deepEqual(initial.tools, ["bash", "read", "edit", "bash", "edit", "bash"]);
+  assert.equal(initial.turnCount, 1);
+  assert.equal(initial.continued, false);
+  assert.equal(initial.sha256, "32b4970aa0d5bb2269587110c170579acdcde682728521085dd5192b8a136e70");
+  await cp(first, second, { recursive: true });
+  const resumed = await runOffline(second, true);
+  assert.deepEqual(resumed.tests, [4, 4]);
+  assert.deepEqual(resumed.tools, ["read", "bash", "edit", "bash"]);
+  assert.equal(resumed.turnCount, 2);
+  assert.equal(resumed.continued, true);
+  assert.equal(resumed.sha256, "e512ae61901718251be8aff0f9b9dc1e73ae203a9cd347bcec7b8d2dbe9411ab");
+  console.log(JSON.stringify({ fixture: "pinned public activity parser", platform: resumed.platform,
+    firstPasses: initial.tests, resumedPasses: resumed.tests,
+    firstSha256: initial.sha256, resumedSha256: resumed.sha256 }));
+}
+
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -75,6 +115,7 @@ try {
   }
   console.log(JSON.stringify({ provider: "Ollama-compatible local fixture", turns: 3, contextRetained: true,
     privateCapabilitiesFiltered: true, fixturePort: server.address().port }));
+  if (process.env.AI_VAULT_TEST_UPSTREAM) await checkParserConversation(process.env.AI_VAULT_TEST_UPSTREAM);
 } catch (error) {
   throw testError || error;
 } finally {

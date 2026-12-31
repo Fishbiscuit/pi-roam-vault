@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from profile_backend import Profiles, token, validate_profile
+from profile_backend import Profiles, contains, token, validate_profile
 
 
 class FixtureProfiles(Profiles):
@@ -119,6 +119,8 @@ class ProfilesTest(unittest.TestCase):
         command = self.p._command
         def fake(args, **kwargs):
             self.assertNotEqual(kwargs["cwd"], self.project)
+            self.assertFalse(contains(self.p.volume, kwargs["cwd"]))
+            self.assertEqual(Path(kwargs["env"]["TMPDIR"]).parent.parent, self.p.volume)
             self.assertFalse((kwargs["cwd"] / ".env").exists())
             self.assertEqual((kwargs["cwd"] / "check.py").read_text(), "print(42)")
             return command(args, **kwargs)
@@ -126,6 +128,75 @@ class ProfilesTest(unittest.TestCase):
             plan = self.p.plan("throw", "run")
             self.p.execute("throw", "run", plan["key"])
         self.assertEqual((self.project / ".env").read_text(), "dummy")
+        self.assertFalse(self.p.actions[-1][1]["cwd"].exists())
+
+    def test_copy_scratch_collision_keeps_preexisting_directory(self):
+        item = validate_profile("throw", self.p.enrolled["profiles"]["throw"])
+        scratch = self.p.root / "profile-sources" / item.vm_name()
+        scratch.parent.mkdir(mode=0o700)
+        scratch.mkdir(mode=0o700)
+        (scratch / "preserve.txt").write_text("untouched")
+        with self.assertRaisesRegex(ValueError, "already in use"):
+            self.p.plan("throw", "run")
+        self.assertEqual((scratch / "preserve.txt").read_text(), "untouched")
+        self.assertEqual(self.p.actions, [])
+
+    def test_copy_scratch_cleans_up_after_failure(self):
+        plan = self.p.plan("throw", "run")
+        def fail(args, **kwargs):
+            self.assertTrue((kwargs["cwd"] / "check.py").is_file())
+            raise OSError("fixture failure")
+        with patch.object(self.p, "_command", fail):
+            with self.assertRaisesRegex(OSError, "fixture failure"):
+                self.p.execute("throw", "run", plan["key"])
+        self.assertEqual(list((self.p.root / "profile-sources").iterdir()), [])
+
+    def test_legacy_copy_binding_is_preserved(self):
+        self.enable("copy", "linux-copy", self.project)
+        self.p.create_vm("vault-base", "Linux")
+        plan = self.p.plan("copy", "run")
+        self.p.execute("copy", "run", plan["key"])
+        item = validate_profile("copy", self.p.enrolled["profiles"]["copy"])
+        marker = self.p.lima / item.vm_name() / ".copy-source"
+        marker.write_text(str(self.p.volume / "legacy"))
+        self.p.machines[item.vm_name()]["status"] = "Running"
+        for action in ("run", "pull"):
+            with self.assertRaisesRegex(ValueError, "another source path"):
+                self.p.plan("copy", action)
+        self.assertIn("disk is retained", self.p.plan("copy", "stop")["body"])
+        self.assertEqual(marker.read_text(), str(self.p.volume / "legacy"))
+
+    def test_pinned_copy_receipt_validates_without_host_mirror(self):
+        upstream = os.environ.get("AI_VAULT_TEST_UPSTREAM")
+        if not upstream:
+            self.skipTest("Set AI_VAULT_TEST_UPSTREAM for pinned copy receipt checking")
+        tool = Path(upstream) / "bin/ai-vault-stage.py"
+        self.enable("copy", "linux-copy", self.project)
+        self.p.create_vm("vault-base", "Linux")
+        plan = self.p.plan("copy", "run")
+        self.p.execute("copy", "run", plan["key"])
+        vm = validate_profile("copy", self.p.enrolled["profiles"]["copy"]).vm_name()
+        state = self.p.lima / vm
+        mirror = self.p._copy_target(vm)
+        (state / ".copy-source").write_text(str(mirror) + "\n")
+        (state / ".copy-generation").write_text("a" * 32)
+        (state / ".copy-baseline").mkdir()
+        review = "b" * 24
+        stage = self.p._profile_dir(vm) / "reviews" / review
+        stage.mkdir(mode=0o700)
+        (stage / "files").mkdir()
+        (stage / "files" / "check.py").write_text("print(43)")
+        (stage / "preview.txt").write_text("allowlisted fixture change")
+        cmd = [sys.executable, "-I", "-B", tool]
+        subprocess.run([*cmd, "seal", stage, mirror, state], capture_output=True, check=True)
+        def pinned_check(args, **kwargs):
+            return subprocess.run([*cmd, *args[4:]], capture_output=True, check=True, text=True).stdout
+        with patch.object(self.p, "_checked", pinned_check):
+            self.assertEqual(self.p.review_path("copy", review), stage / "files")
+            (stage / "files" / "check.py").write_text("changed")
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.p.review_path("copy", review)
+        self.assertFalse(mirror.exists())
 
     def test_unconfirmed_and_stale_approval(self):
         plan = self.p.plan("throw", "run")
@@ -375,6 +446,7 @@ esac
         env = {"HOME": str(home), "PATH": str(tools) + ":/usr/bin:/bin",
                "AI_VAULT_HOME": str(upstream), "AI_VAULT_VOL": str(volume),
                "AI_VAULT_LIMA": str(lima), "AI_VAULT_ACTIVITY": "off",
+               "AI_VAULT_SETTINGS": str(self.p.root / "fixture-settings.json"),
                "FIXTURE_ROW": str(row), "ROAM_CONTAINER": "/bin/echo"}
         script = Path(__file__).with_name("action.zsh")
         def run(*args, **settings):
@@ -392,6 +464,15 @@ esac
         output = run("linux-copy-run", "roamopt-example", "/usr/bin/make", "test", ROAM_PROFILE_SHARED="1")
         self.assertIn("GUEST /workspace", output)
         self.assertIn("GUEST roamopt-example", output)
+        if "host isolation guardrail" in (upstream / "shell/ai-sandbox.zsh").read_text():
+            for args in (("linux-copy-run", "roamopt-example", "/usr/bin/make", "test"),
+                         ("linux-copy-pull", "roamopt-example", self.p.root / "unused-stage"),
+                         ("ephemeral-copy",)):
+                result = subprocess.run(["/bin/zsh", "-f", script, *args], cwd=lima, env=env,
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("host isolation guardrail", result.stderr)
+                self.assertNotIn("GUEST", result.stdout)
         data["config"].update(os="Darwin", plain=True, user={"home": "/Users/lab"}, mounts=[])
         row.write_text(json.dumps(data))
         (lima / "roamopt-example" / ".copy-source").write_text(str(self.project))

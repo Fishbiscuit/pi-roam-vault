@@ -1,6 +1,6 @@
 """Optional AI Vault profiles using only trusted local enrollment and pinned upstream commands."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Literal, NamedTuple, Optional, TypedDict
 import json
@@ -254,6 +254,9 @@ class Profiles:
         for name, signature in core["pins"].items():
             need(digest(safe(self.upstream / name).read_bytes()) == signature, "AI Vault check failed")
         need(digest(safe(self.upstream / GIT_FINGERPRINT).read_bytes()) == (self._config() if config is None else config)["gitFingerprint"])
+        settings = self.root / "profile-upstream-settings.json"
+        private(self.root)
+        need(not os.path.lexists(settings), "Optional profiles require isolated default activity settings")
         self.env = {
             "HOME": str(self.home), "USER": core["user"], "LOGNAME": core["user"],
             "PATH": core["path"], "LANG": "en_US.UTF-8", "SSL_CERT_FILE": "/etc/ssl/cert.pem",
@@ -261,14 +264,57 @@ class Profiles:
             "AI_VAULT_BUNDLE": str(self.bundle), "AI_VAULT_LIMA": str(self.lima),
             "LIMA_HOME": str(self.lima), "AI_VAULT_RSYNC": core["rsync"],
             "AI_VAULT_SERVICES": str(self.services), "AI_VAULT_MODE": "project",
+            "AI_VAULT_SETTINGS": str(settings),
         }
         return token(core)
+
+    def _source_scratch(self, vm):
+        root = private(self.root) / "profile-sources"
+        path = root / vm
+        need(path.resolve() == path and not contains(Path("/System"), path) and not contains(path, self.home),
+             "Invalid private host copy scratch path")
+        restricted = (".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker",
+                      ".config/gcloud", ".config/gh", ".config/op", "Library")
+        for protected in (self.volume, self.lima, self.bundle, self.upstream, self.services,
+                          *(self.home / location for location in restricted)):
+            location = protected.resolve()
+            need(not contains(path, location) and not contains(location, path),
+                 "Copy scratch must be outside the encrypted Vault and protected tools")
+        if os.path.lexists(root):
+            private(root)
+        return path
+
+    def _copy_target(self, vm):
+        scratch = self._source_scratch(vm)
+        target = scratch / "source"
+        need(not os.path.lexists(scratch), "The private host copy scratch is already in use; check it locally")
+        marker = self.lima / vm / ".copy-source"
+        if os.path.lexists(marker):
+            need(safe(marker).read_text().rstrip("\n") == str(target),
+                 "This copy VM is bound to another source path. Use a fresh named copy or recover the old workspace locally.")
+        return target
+
+    @contextmanager
+    def _mirror(self, vm, files):
+        target = self._copy_target(vm)
+        scratch = target.parent
+        scratch.parent.mkdir(mode=0o700, exist_ok=True)
+        private(scratch.parent)
+        scratch.mkdir(mode=0o700)
+        stamp = identity(scratch)
+        try:
+            materialize(target, files)
+            yield target
+        finally:
+            need(identity(private(scratch)) == stamp, "Private copy scratch changed; inspect it locally")
+            shutil.rmtree(scratch)
 
     def _files(self, item):
         source = item.source
         if source is None:
             return {}
         need(source.is_absolute() and source.resolve() == source and source.is_dir()
+             and not contains(Path("/System"), source)
              and len(source.parts) >= 4 and source.stat().st_uid == os.getuid())
         for part in source.parts:
             need(not part.startswith(".") and part.casefold() != "library"
@@ -507,6 +553,8 @@ class Profiles:
         need(action != "repair" or item.mode in ("live", "linux-copy"),
              "Repair is available only for persistent Linux profiles")
         vm = item.vm_name()
+        if uses_source and item.mode in (*COPY_MODES, "ephemeral-copy"):
+            self._copy_target(vm)
         # Rule verification is read-only. Repair neither provisions nor starts a credential proxy.
         proxy_rules, scopes = self._proxy_rules(item) if action in ("run", "repair") else ({}, [])
         guest = {}
@@ -562,6 +610,8 @@ class Profiles:
                 summary.append("Uses the existing local ai-ephemeral image. The temporary VM is removed when its command exits.")
                 if item.source:
                     summary.append("The guest can write to a separate reviewed project copy. Source files remain in place.")
+            if item.mode in (*COPY_MODES, "ephemeral-copy"):
+                summary.append("An owner-only host scratch folder outside the encrypted Vault briefly holds the source copy.")
             if item.mode == "ephemeral-live":
                 summary.append("The existing local ai-ephemeral VM is removed when its command exits.")
             if item.ai_providers:
@@ -586,6 +636,7 @@ class Profiles:
                     summary.extend(["", f"{len(files)} files", *files])
         elif action == "pull":
             summary.append("Stage a checked snapshot for local review. This operation never applies it to the enrolled source.")
+            summary.append("An owner-only host scratch folder outside the encrypted Vault briefly holds the source baseline.")
             summary.append(f"Target VM: {vm}")
         elif action == "repair":
             summary.append(f"Lima reports {vm} as Broken. AI Vault will force-stop only this VM. "
@@ -658,9 +709,9 @@ class Profiles:
                     rules = Path(directory) / "services.json"
                     save(rules, work.proxy_rules)
                     env["AI_VAULT_SERVICES"] = str(rules)
-            return self._execute_operation(work, action, area, reviews, env)
+            return self._execute_operation(work, action, area, reviews, env, stack)
 
-    def _execute_operation(self, work, action, area, reviews, env):
+    def _execute_operation(self, work, action, area, reviews, env, stack):
         item = work.item
         action_script = ["/bin/zsh", "-f", HERE / "action.zsh"]
         if item.mode.startswith("ephemeral-"):
@@ -671,23 +722,21 @@ class Profiles:
             else:
                 script = ("exec " + shlex.join(item.argv) + "\n").encode()
             if item.mode == "ephemeral-copy":
-                # Give upstream only the verified snapshot, with every excluded file omitted.
-                with tempfile.TemporaryDirectory(prefix="source-", dir=area) as scratch:
-                    mirror = Path(scratch) / "source"
-                    current = self._files(item)
-                    need(identity(item.source) == work.source_identity and manifest(current) == manifest(work.files),
-                         "Project changed after approval")
-                    materialize(mirror, current)
-                    known = set(area.glob("ai-tmp-copy.*"))
-                    code, _ = self._command(action_script + [item.mode], cwd=mirror,
-                                            env=env, stdin=script, timeout=180)
-                    staged = set(area.glob("ai-tmp-copy.*")) - known
-                    need(len(staged) <= 1, "Unexpected temporary copy state")
-                    if staged:
-                        source = private(staged.pop())
-                        review = throwaway_reviews.seal(source, reviews, item.alias, current)
-                        return {"status": "Finished" if code == 0 else "Failed", "code": code,
-                                "text": "The temporary project copy was retained for local review.", "review": review}
+                # Give upstream only the verified snapshot. Its separate writable copy stays in the Vault.
+                current = self._files(item)
+                need(identity(item.source) == work.source_identity and manifest(current) == manifest(work.files),
+                     "Project changed after approval")
+                mirror = stack.enter_context(self._mirror(work.vm, current))
+                known = set(area.glob("ai-tmp-copy.*"))
+                code, _ = self._command(action_script + [item.mode], cwd=mirror,
+                                        env=env, stdin=script, timeout=180)
+                staged = set(area.glob("ai-tmp-copy.*")) - known
+                need(len(staged) <= 1, "Unexpected temporary copy state")
+                if staged:
+                    source = private(staged.pop())
+                    review = throwaway_reviews.seal(source, reviews, item.alias, current)
+                    return {"status": "Finished" if code == 0 else "Failed", "code": code,
+                            "text": "The temporary project copy was retained for local review.", "review": review}
             else:
                 cwd = area
                 if item.mode == "ephemeral-live":
@@ -720,12 +769,12 @@ class Profiles:
         need(identity(item.source) == work.source_identity and manifest(files) == manifest(work.files),
              "Project changed after approval")
         if item.mode in COPY_MODES:
-            mirror = area / "source"
+            new_manifest = manifest(files)
+            baseline = area / "source.json"
             if not work.guest:
-                materialize(mirror, files)
-                save(area / "source.json", manifest(files))
-            need(manifest(files) == manifest(scan(mirror)) == read(private_file(area / "source.json")),
-                 "The source differs from the original copy")
+                save(baseline, new_manifest)
+            need(new_manifest == read(private_file(baseline)), "The source differs from the original copy")
+            mirror = stack.enter_context(self._mirror(work.vm, files))
         else:
             mirror = item.source
 
@@ -772,7 +821,7 @@ class Profiles:
             need(sealed["profile"] == item.binding(), "Profile binding mismatch")
             if item.shared_vm:
                 need(sealed["sourceIdentity"] == identity(item.source), "Shared project folder was replaced after binding")
-            self._verify_copy_review(vm, area / "source", path)
+            self._verify_copy_review(vm, self._copy_target(vm), path)
             if item.public_project:
                 self._files(item)
                 scan(path / "files")

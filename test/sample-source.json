@@ -1,0 +1,7 @@
+{
+  "LICENSE": "156787f532b30437917cb9160f1ca0bbdea3b5c214428467c53dec2a5dc72b2d",
+  "README.md": "3b314cc04107d3b016af3df763d4421aa0a05726459a21b8968965f7b2806825",
+  "bin/ai_vault_activity.py": "f12d820a3615fa305e4c7ae5a10f67f0aaae429066cd9b0d7e7bb952b2052fca",
+  "tests/test_roam.py": "e020b8c691b100d70e8efbd66e478d83be6042f75893b903d2253c5d9ab0dae6",
+  "tests/verify-activity.py": "04629c35fae0dcbb5d342894d46310242102801d6599bd6b4bb7b81126c0a4ba"
+}

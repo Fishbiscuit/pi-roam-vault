@@ -1,8 +1,8 @@
 {
-  "shell/ai-sandbox.zsh": "b51592fc43b6bd45d59d3334df96e9bb692767422ed0a8151e9ae52be831145e",
-  "bin/ai-sandbox": "ee943a690842bd054b38b1036aac1f0e7f0bbf38fc3719e748aa3a6a2069b79e",
-  "bin/ai-proxy": "da79258eb0c842eb60f913a4cad547b44b43164041b17dedf0ff936969872346",
-  "bin/ai_vault_activity.py": "5cc2b6b92397b85d5212c0e8311b4063c41333c7341aeca5120b0aa1c79d37fe",
-  "bin/ai-vault-stage.py": "290895cbb9ef62fceeb4c19560e46be3bbf4ebfa9342efc07fa5ee7545bf05cf",
-  "config/copy-excludes": "76bed01cfb0ac0655a4ad9a2abe5229205ed5d08f556112d72a2375f4533bd2d"
+  "shell/ai-sandbox.zsh": "e5a578b71e9bc62861774a88d8704acec334fd5b1672b32b2281be6af41695fe",
+  "bin/ai-sandbox": "3c1f897996dff43869f359d74e53d5b56255b87f151e6e52c5b6fedd086ffd95",
+  "bin/ai-proxy": "0c80c4bfbdfd8d125d8e6fea055cb261374afe1098acfb8d0337049b05e2690a",
+  "bin/ai_vault_activity.py": "f12d820a3615fa305e4c7ae5a10f67f0aaae429066cd9b0d7e7bb952b2052fca",
+  "bin/ai-vault-stage.py": "576e8e9a4682f2835c009efdc42efc50074d322d41fcfae7872e1ea5283cd2d7",
+  "config/copy-excludes": "b7c94248f3c5d8908c254fe8724ade36c49caec3c5137d9f19b572f62e412803"
 }

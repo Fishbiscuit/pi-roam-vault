@@ -82,15 +82,24 @@ def route_shape(row):
     pieces = [method] if isinstance(method, str) and method in METHODS else []
     if isinstance(path, str) and path.startswith("/") and not path.startswith("//"):
         path = re.split(r"[?#]", path, maxsplit=1)[0]
+        if len(path) > 512 or any(ord(char) < 32 or ord(char) == 127 or char in "\\;" for char in path):
+            return " ".join(pieces)
         components = path[1:].split("/", 8)
+        prefix = 1 if components[0] in PROVIDERS else 0
+        namespace = components[prefix:prefix + 2]
+        repository = namespace[:1] == ["repos"]
+        model = namespace == ["v1beta", "models"]
         route = []
-        for component in components:
-            if component in STATIC_SEGMENTS:
+        for index, component in enumerate(components):
+            if repository and index in (prefix + 1, prefix + 2):
+                route.append("*")
+            elif repository and index > prefix + 3:
+                route.append("*")
+            elif model and index == prefix + 2:
+                suffix = component.rpartition(":")[2]
+                route.append("*:" + suffix if suffix in ("generateContent", "streamGenerateContent") else "*")
+            elif component in STATIC_SEGMENTS:
                 route.append(component)
-            elif component.endswith(":generateContent"):
-                route.append("*:generateContent")
-            elif component.endswith(":streamGenerateContent"):
-                route.append("*:streamGenerateContent")
             elif component:
                 route.append("*")
         pieces.append("/" + "/".join(route))
@@ -151,6 +160,12 @@ def detail_for(row, tool_names):
         kind = "tool"
     elif kind == "file":
         title = label(FILE_CHANGES, row.get("change"), "File change recorded")
+    elif kind == "git":
+        title = "Git control files changed"
+        count = bounded_int(row.get("total"), 1, 10**9)
+        if count is not None:
+            detail = f"{count:,} affected paths"
+        kind = "file"
     elif kind == "limit":
         title = "Activity limit reached"
         detail = label(LOG_LIMIT_KINDS, row.get("what"), "events")

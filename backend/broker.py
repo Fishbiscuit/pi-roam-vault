@@ -58,16 +58,22 @@ def pi_evidence(receipt,mode,result,turn=None):
     if mode=="offline":
         name="bin/ai_vault_activity.py"
         need(receipt.get("model")=="offline scripted provider" and receipt.get("originalsPreserved") is True)
+        parser_hashes = (
+            "f12d820a3615fa305e4c7ae5a10f67f0aaae429066cd9b0d7e7bb952b2052fca",
+            "32b4970aa0d5bb2269587110c170579acdcde682728521085dd5192b8a136e70",
+            "e512ae61901718251be8aff0f9b9dc1e73ae203a9cd347bcec7b8d2dbe9411ab",
+        )
         if turn==2:
             need(receipt.get("tests")==[4,4] and tools==["read","bash","edit","bash"])
-            need(receipt.get("sha256")=="3be8a5bfc45d633fc3502a202d60596df65fcbb0732f5325dafdff0018754be9")
         else:
             need(turn in (None,1) and receipt.get("tests")==[2,3,4] and tools==["bash","read","edit","bash","edit","bash"])
         need(type(receipt.get("pid"))==int and receipt["pid"]>1 and receipt.get("edited")==name)
         before=result["hashes"];after=result.get("after",{})
         need(result.get("network")=="loopback" and result.get("candidate") and name in before)
         need(set(before)==set(after) and [k for k in before if before[k]!=after[k]]==[name])
-        need(receipt.get("sha256")==after[name])
+        index = 1 if turn == 2 else 0
+        need(before[name] == parser_hashes[index])
+        need(receipt.get("sha256") == after[name] == parser_hashes[index + 1])
         return tools
     need(mode=="provider" and receipt.get("transport")=="AI Vault proxy" and result.get("network")=="guest")
     need(all(isinstance(t,dict) and t.get("name") in ("read","edit","bash","write","ls","find","grep")

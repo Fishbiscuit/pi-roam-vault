@@ -1,7 +1,8 @@
 """Allowlisted owner actions. Secrets, prompts, terminal arguments and output stay local."""
-import os,sys,importlib.util,re,stat,shutil
+import os,sys,importlib.util,re,stat,shutil,shlex
+from contextlib import contextmanager
 from pathlib import Path
-from engine import digest, safe, need
+from engine import digest, safe, need, private, read
 
 TERMINAL={
     "opencode-copy":"OpenCode · isolated project copy", "opencode":"OpenCode · writable host folder",
@@ -67,7 +68,11 @@ def load(src,name,expected):
     spec=importlib.util.spec_from_file_location(name,path)
     module=importlib.util.module_from_spec(spec)
     sys.modules[name]=module
-    exec(compile(data,str(path),"exec"),module.__dict__)
+    try:
+        exec(compile(data,str(path),"exec"),module.__dict__)
+    except BaseException:
+        del sys.modules[name]
+        raise
     return module
 
 def invoke(v,selector):
@@ -80,8 +85,9 @@ def invoke(v,selector):
     if action=="linux" and target=="list":
         return {"opened":True,"inventory":list_linux(v)}
     # This helper runs in a fresh isolated Python interpreter per request.
+    env = desktop_environment(v)
     os.environ.clear()
-    os.environ.update(v.env)
+    os.environ.update(env)
     load(v.src,"ai_vault_activity",v.c["pins"]["bin/ai_vault_activity.py"])
     m=load(v.src,"ai_vault_actions",v.c["desktop"]["bin/ai_vault_actions.py"])
     response=request(v,m,action,target,label)
@@ -119,6 +125,94 @@ def list_linux(v):
     if len(rows) > INVENTORY_LIMIT:
         lines.append(f"{len(rows) - INVENTORY_LIMIT} additional Linux Vault VMs omitted.")
     return "\n".join(lines)
+
+
+def desktop_environment(v):
+    settings = private(v.root) / "ai-vault-settings.json"
+    need(settings.resolve() == settings)
+    if os.path.lexists(settings):
+        info = safe(settings).stat()
+        need(info.st_uid == os.getuid() and not info.st_mode & 0o077 and info.st_size <= 65536)
+        policy = read(settings)
+        need(type(policy) is dict and policy.get("activity_log", True) is True
+             and policy.get("activity_keep_days") is None)
+    return {**v.env, "AI_VAULT_SETTINGS": str(settings)}
+
+
+def checked_desktop_folder(v, result):
+    selected = Path(result)
+    need(selected.is_absolute() and selected.resolve(strict=True) == selected
+         and selected.is_dir() and str(selected).isprintable())
+    candidate = tuple(part.casefold() for part in selected.parts)
+    for boundary in (v.root, v.vol, v.image, v.lima, v.src):
+        boundary = Path(boundary).resolve()
+        parts = tuple(part.casefold() for part in boundary.parts)
+        common = min(len(parts), len(candidate))
+        need(parts[:common] != candidate[:common])
+        # APFS aliases can refer to the same directory even with different lexical roots.
+        need(not any(selected.samefile(parent) for parent in boundary.parents if parent.exists()))
+        if boundary.exists():
+            need(not any(boundary.samefile(parent) for parent in selected.parents)
+                 and not selected.samefile(boundary))
+    return selected
+
+
+@contextmanager
+def scoped_terminal(v, m, actions, target):
+    """Carry the plugin settings into the pinned native Terminal launcher."""
+    env = desktop_environment(v)
+    inherited = ("PATH", "AI_VAULT_SETTINGS", "AI_VAULT_SERVICES", "AI_VAULT_RSYNC")
+    exports = [f"export {key}={shlex.quote(env[key])}" for key in inherited if key in env]
+    process = m.subprocess
+    ask = actions._ask
+    opened = False
+
+    class TerminalProcess:
+        def __getattr__(self, name):
+            return getattr(process, name)
+
+        def run(self, argv, **options):
+            nonlocal opened
+            if argv and argv[0] == m.OPEN:
+                need(not opened and argv[0] == "/usr/bin/open" and len(argv) == 2 and actions._scripts)
+                generated = Path(argv[1])
+                directory = private(Path(actions._scripts.name).resolve(strict=True))
+                need(generated.is_absolute() and generated.parent.resolve(strict=True) == directory)
+                script = safe(directory / generated.name)
+                need(script.suffix == ".command")
+                fd = os.open(script, os.O_RDWR | os.O_NOFOLLOW)
+                with os.fdopen(fd, "r+", encoding="utf-8") as file:
+                    info = os.fstat(file.fileno())
+                    need(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                         and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o700 and info.st_size <= 65536)
+                    first = file.readline()
+                    need(first == "#!/bin/zsh -i\n")
+                    body = file.read()
+                    file.seek(0)
+                    file.write("#!/bin/zsh -f\n" + "\n".join(exports) + "\n" + body)
+                    file.truncate()
+                argv = [m.OPEN, str(script)]
+                opened = True
+            return process.run(argv, **options)
+
+    def validate_dialog(script, *texts):
+        result = ask(script, *texts)
+        if script == m.ASK_FOLDER:
+            checked_desktop_folder(v, result)
+        if target == "second" and script == m.ASK_TEXT:
+            need(type(result) is str)
+            name = result.strip()
+            need(not owned_by_roam(v, name) and name not in PROTECTED_BASES)
+        return result
+
+    m.subprocess = TerminalProcess()
+    actions._ask = validate_dialog
+    try:
+        yield
+        need(opened)
+    finally:
+        m.subprocess = process
+        actions._ask = ask
 
 
 def launch_sensitive_terminal(m, actions, target):
@@ -357,17 +451,25 @@ def request(v,m,action,target,label):
         elif action in ("key-set","key-remove"):
             need(target in m.KEYS and target in KEYS)
         else:need(action=="unlock" and not target)
-        if action=="terminal" and target in RISKY_TERMINAL:
-            launch_sensitive_terminal(m,actions,target)
+        def local_consent():
+            actions._ask(m.CONFIRM, "Pi Roam requested this AI Vault action on this Mac.\n\n" + label +
+                         "\n\nOnly continue if you initiated it. Terminal actions are independent of the Roam workspace "
+                         "and may use network services or change local files.", "Continue")
+            actions._run_job(actions._actions[action], target)
+            need(actions.view()["state"] == "done")
+
+        if action == "terminal":
+            with scoped_terminal(v, m, actions, target):
+                if target in RISKY_TERMINAL:
+                    launch_sensitive_terminal(m, actions, target)
+                else:
+                    local_consent()
+            # Keep the upstream script available until Terminal opens it.
+            try:
+                actions._ask(m.CONFIRM, "Wait until the AI Vault Terminal window opens, then close this notice.", "Done")
+            except m.Cancelled:
+                pass
         else:
-            # Local consent is required even for operations with no upstream prompt.
-            actions._ask(m.CONFIRM,"Pi Roam requested this AI Vault action on this Mac.\n\n"+label+
-                "\n\nOnly continue if you initiated it. Terminal actions are independent of the Roam workspace and may use network services or change local files.","Continue")
-            actions._run_job(actions._actions[action],target)
-            need(actions.view()["state"]=="done")
-        if action=="terminal":
-            # Upstream scripts must remain until Terminal has opened the file.
-            try:actions._ask(m.CONFIRM,"Wait until the AI Vault Terminal window opens, then close this notice.","Done")
-            except m.Cancelled:pass
+            local_consent()
         return {"opened":True}
     finally:actions.close()

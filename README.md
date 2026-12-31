@@ -23,7 +23,9 @@ This independent alpha makes [Roman Storm’s AI Vault](https://github.com/0xSto
 
 ## Replay the NetworkX trial
 
-The live run used Pi inside Ubuntu on a 583-file copy of NetworkX 3.6.1. Pi added a depth limit to two graph searches, then refactored them into one shared helper. Only [dag.py](demo/02-refactor.patch) changed. All **341 focused checks** passed in the guest, on the separate Mac export and again after restarting Ubuntu. See [both prompts and the test breakdown](TESTING.md).
+The first two tasks used Pi inside Ubuntu on a 583-file copy of NetworkX 3.6.1. Pi added a depth limit to two graph searches, then refactored them into one shared helper. Only [dag.py](demo/02-refactor.patch) changed. All **341 focused checks** passed in the guest, on the separate Mac export and again after restarting Ubuntu.
+
+With the updated AI Vault backend, Pi optimized the same graph searches on a fresh Ubuntu machine. Nodes at the depth limit still appear in the results but no longer enter the work queue. Roam ran the 341 checks again. A separate verifier passed 16 queue checks across four graph types. See [the new patch](demo/03-queue.patch) and [how the three tasks were tested](TESTING.md).
 
 With Python 3.11+, the NetworkX 3.6.1 wheel installed and the system `patch` tool available, run this from the repository root.
 
@@ -31,7 +33,7 @@ With Python 3.11+, the NetworkX 3.6.1 wheel installed and the system `patch` too
 python3 -I -B demo/replay.py
 ```
 
-The replay checks the installed wheel, creates a temporary copy, applies both recorded patches and runs the tests at all three revisions. Expect **0/8 → 8/8 → 8/8** on the new cases. It needs no model, account, VM or network. It reproduces the code results only. The [video](https://raw.githubusercontent.com/Fishbiscuit/pi-roam-vault/main/media/pi-roam-vault.mp4) is an animated explanation of the recorded run.
+The replay checks the installed wheel, creates a temporary copy, applies three recorded patches and runs the tests at all four revisions. Expect **0/8 → 8/8 → 8/8 → 8/8** on the new cases. It needs no model, account, VM or network. It reproduces the code results only. The [video](https://raw.githubusercontent.com/Fishbiscuit/pi-roam-vault/main/media/pi-roam-vault.mp4) is an animated explanation of the earlier depth-limit trial.
 
 ## Use it in Roam
 
@@ -45,7 +47,7 @@ The replay checks the installed wheel, creates a temporary copy, applies both re
 
 Use disposable public code only. The plugin runs with the Mac user’s privileges. Live model turns can run guest commands and send prompts, code and tool output to the provider. Chat history and exports can remain on the Mac outside the encrypted image. Optional writable [profiles](profiles/README.md) expose a real folder and have different risks.
 
-This build targets the [AI Vault revision used for the trial](https://github.com/0xStorm1337/ai-vault/tree/654123fc6d7721b0ea89dc473821a88facbb0460). Newer upstream revisions include security fixes and differ from the checked files. Keep your everyday Vault current. Use a separate test installation for this alpha. [Read the compatibility and threat model](SECURITY.md) before enrolling anything.
+Version **0.10.2-alpha.1** targets [AI Vault 5bbe9b09](https://github.com/0xStorm1337/ai-vault/tree/5bbe9b09e6bbcea45faf7affc585363cfd44cf44). It uses the updated host directory guard, copy exclusions, staging checks, proxy and activity parser. If you ran the earlier alpha, [create a fresh enrollment](ONBOARD.md#upgrading-from-the-earlier-alpha). Previous guests and receipts stay bound to their original project. See [privacy and compatibility](SECURITY.md).
 
 Copy mode supports up to 4,096 UTF-8 files, 1 MiB per file, 16 MiB total and a 120,000-byte proposal. Additions and edits are supported. Deletions, hidden files, links, binaries and large repositories are outside this workflow.
 

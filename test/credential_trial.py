@@ -135,8 +135,11 @@ class FixtureServer(BaseHTTPRequestHandler):
     def do_GET(self):
         auth = self.headers.get("Authorization")
         custom = self.headers.get("X-Fixture-Key")
+        hop_headers_clear = not any(self.headers.get(name) for name in (
+            "Expect", "X-Fixture-Hop-One", "X-Fixture-Hop-Two",
+        ))
         self.server.observed.append((self.path, auth == "Bearer " + GITHUB_VALUE,
-                                     custom == SERVICE_VALUE, auth is None, custom is None))
+                                     custom == SERVICE_VALUE, auth is None, custom is None, hop_headers_clear))
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"authorized-fixture-route")
@@ -201,9 +204,16 @@ def run_trial(upstream):
                               check=True, timeout=15).stdout
         require(json.loads(wire) == {"github": GITHUB_VALUE, "catalog": SERVICE_VALUE},
                 "Credential handoff did not match")
-        ready = start_proxy(stack, common + ["--keys-stdin", "--bind", "127.0.0.1", "--port", "0",
-                           "--activity-file", str(activity), "--upstream-override", "github=" + override,
-                           "--upstream-override", "catalog=" + override], env, root, wire)
+        proxy = common + ["--keys-stdin", "--bind", "127.0.0.1", "--port", "0",
+                          "--activity-file", str(activity), "--upstream-override", "github=" + override,
+                          "--upstream-override", "catalog=" + override]
+        for invalid in ([], {"github": GITHUB_VALUE}, {"github": GITHUB_VALUE, "catalog": 12}):
+            result = subprocess.run(proxy, input=json.dumps(invalid).encode(), env=env, cwd=root,
+                                    capture_output=True, timeout=8)
+            require(result.returncode == 1 and not result.stdout and b"--keys-stdin" in result.stderr,
+                    "Invalid credential handoff was not rejected before relay startup")
+            require(GITHUB_VALUE.encode() not in result.stderr, "Invalid credential handoff exposed a value")
+        ready = start_proxy(stack, proxy, env, root, wire)
         require(ready["host"] == "127.0.0.1" and ready["providers"] == ["catalog", "github"],
                 "Unexpected proxy scope")
         checks = [
@@ -215,12 +225,23 @@ def run_trial(upstream):
             ("GET", "/catalog/private", token, 403),
             ("GET", "/other/items/notes", token, 403),
             ("GET", "/catalog/items/notes", "incorrect-capability", 401),
+            ("GET", "/catalog/items/notes;format=json", token, 403),
+            ("GET", "/catalog/items/notes%3Fformat=json", token, 403),
         ]
         for method, path, capability, code in checks:
             conn = HTTPConnection("127.0.0.1", ready["port"], timeout=4)
             try:
-                conn.request(method, path, headers={"Authorization": "Bearer " + capability,
-                                                    "X-Fixture-Key": "incorrect-client-header"})
+                conn.putrequest(method, path)
+                conn.putheader("Authorization", "Bearer " + capability)
+                conn.putheader("X-Fixture-Key", "incorrect-client-header")
+                conn.putheader("Connection", "X-Fixture-Hop-One")
+                conn.putheader("Connection", "X-Fixture-Hop-Two")
+                conn.putheader("X-Fixture-Hop-One", "local-only")
+                conn.putheader("X-Fixture-Hop-Two", "local-only")
+                conn.putheader("Expect", "100-continue")
+                if method == "POST":
+                    conn.putheader("Content-Length", "0")
+                conn.endheaders()
                 reply = conn.getresponse()
                 body = reply.read()
                 require(reply.status == code, f"Unexpected status for {method} {path}")
@@ -229,9 +250,9 @@ def run_trial(upstream):
             finally:
                 conn.close()
         require(server.observed == [
-            ("/repos/fixture-owner/fixture-project/issues?state=open", True, False, False, False),
-            ("/repos/fixture-owner/fixture-project/issues/12/comments", True, False, False, False),
-            ("/v1/items/notes", False, True, True, False),
+            ("/repos/fixture-owner/fixture-project/issues?state=open", True, False, False, False, True),
+            ("/repos/fixture-owner/fixture-project/issues/12/comments", True, False, False, False, True),
+            ("/v1/items/notes", False, True, True, False, True),
         ], "Forwarded routes or credential headers differed")
         require(witness.read_text().splitlines() == ["synthetic_keychain_lookup_matches_upstream_contract"],
                 "The Keychain boundary was not exercised exactly once")
@@ -239,7 +260,7 @@ def run_trial(upstream):
         require(not any(value in logfile for value in (GITHUB_VALUE, SERVICE_VALUE, token)),
                 "Upstream activity logged a credential")
         events = [json.loads(line) for line in logfile.splitlines()]
-        require(sum(e["k"] == "blocked" for e in events) == 5, "The denial counters differed")
+        require(sum(e["k"] == "blocked" for e in events) == 7, "The denial counters differed")
         require(sum(e["k"] == "api" for e in events) == 3, "The authorized counters differed")
     return {
         "proxy": "pinned upstream",
@@ -247,7 +268,7 @@ def run_trial(upstream):
         "gitHub": "read-only routes of one fixture repository",
         "keychain": "exact security subprocess invocation with synthetic reply",
         "passwordManager": "digest-pinned native synthetic op command",
-        "allowed": 3, "blocked": 5,
+        "allowed": 3, "blocked": 7, "invalidCredentialHandoffs": 3, "filteredHopHeaders": True,
         "credentialsInProxyOutputOrActivity": False,
         "ownerKeychainAccess": False,
         "credentialSourcesOrAccountsInstalled": False,

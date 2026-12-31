@@ -27,7 +27,7 @@ EXCLUDED = frozenset({
     ".git", "node_modules", "__pycache__", ".venv", ".DS_Store", ".env", ".cache", "dist", "build",
 })
 COMPONENT = r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,95}"
-SENSITIVE = r"(?i)(id_(rsa|ecdsa|ed25519|dsa)|credentials|service-account|node_modules$|__pycache__$|.*\.(pem|p8|p12|key|pfx|tfstate|tfvars|mobileprovision)$)"
+SENSITIVE = r"(?i)(id_(rsa|ecdsa|ed25519|dsa)|credentials|service-account|node_modules$|__pycache__$|.*\.(pem|p8|p12|key|pfx|tfstate(?:\..*)?|tfvars|mobileprovision)$)"
 
 
 def need(value, reason="refused"):

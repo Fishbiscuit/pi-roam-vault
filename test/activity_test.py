@@ -67,6 +67,22 @@ class OwnerActivity(unittest.TestCase):
         ):
             self.assertIn(fragment, wire)
 
+    def test_route_variables_and_git_paths_never_appear(self):
+        self.record([
+            dict(k="api", service="github", method="GET", path="/github/repos/messages/contents/issues/chat"),
+            dict(k="blocked", reason="route_not_allowed", method="POST", path="/gemini/v1beta/models/contents:generateContent"),
+            dict(k="blocked", reason="route_not_allowed", method="DELETE", path="/github/repos;private-repo/messages"),
+            dict(k="git", files=[".git/config", "clandestine-git-path"], total=2),
+        ])
+        result, = read_activity(self.directory, VM)
+        wire = json.dumps(result)
+        for fragment in ("/github/repos/*/*/issues/*", "/gemini/v1beta/models/*:generateContent",
+                         "DELETE", "Git control files changed", "2 affected paths"):
+            self.assertIn(fragment, wire)
+        for fragment in ("messages", "contents", "chat", "private-repo", ".git/config", "clandestine-git-path"):
+            self.assertNotIn(fragment, wire)
+        self.assertEqual(result["blocked"], 2)
+
     def test_current_guest_and_read_while_appending(self):
         self.record([dict(k="blocked", reason="unauthorized", method="POST", path="/openai/v1/responses")])
         self.record([dict(k="end", status=0)], machine="different-guest",

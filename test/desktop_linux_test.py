@@ -1,6 +1,7 @@
 """Verify exact-scope Linux dialogs against pinned upstream Actions, with every native call mocked."""
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -33,11 +34,14 @@ class LinuxDesktop(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         path = Path(temporary.name).resolve()
-        self.engine = SimpleNamespace(src=self.source, vol=path, lima=path / "vms", image=path / "bundle",
+        self.engine = SimpleNamespace(src=self.source, vol=path / "volume", root=path / "config user's",
+                                      lima=path / "vms", image=path / "bundle",
                                       vm="roam-test", machines=lambda: self.rows.copy(),
                                       env={"PATH": str(path / "tools") + ":/usr/bin:/bin"},
                                       run=self.run_fixture)
         self.engine.lima.mkdir()
+        self.engine.vol.mkdir()
+        self.engine.root.mkdir(mode=0o700)
         self.folder = path / "selected-folder"
         self.folder.mkdir()
         self.rows = {}
@@ -142,8 +146,10 @@ class LinuxDesktop(unittest.TestCase):
 
     def launch(self, target, open_run):
         args = approved_target("Stopped", "terminal/" + target)
-        with patch.object(self.upstream.subprocess, "run", side_effect=open_run):
-            return request(self.engine, self.module, *args)
+        with patch.object(self.upstream, "Actions", self.module.Actions), \
+             patch.object(self.upstream, "TERMINAL", self.module.TERMINAL), \
+             patch.object(self.upstream.subprocess, "run", side_effect=open_run):
+            return request(self.engine, self.upstream, *args)
 
     def test_refresh_and_rebind_require_local_selected_folder_consent(self):
         self.machine("vault-base", "Stopped")
@@ -167,8 +173,26 @@ class LinuxDesktop(unittest.TestCase):
                                  [self.upstream.ASK_FOLDER, self.upstream.CONFIRM, self.upstream.CONFIRM])
                 self.assertIn(str(self.folder), self.dialogs[1][1])
                 self.assertIn(risk, self.dialogs[1][1])
-                self.assertIn(command, scripts[-1].splitlines())
+                lines = scripts[-1].splitlines()
+                self.assertEqual(lines[0], "#!/bin/zsh -f")
+                settings = next(line for line in lines if line.startswith("export AI_VAULT_SETTINGS="))
+                self.assertEqual(shlex.split(settings), ["export", f"AI_VAULT_SETTINGS={self.engine.root}/ai-vault-settings.json"])
+                self.assertIn(command, lines)
                 self.assertNotIn("--apply", scripts[-1])
+
+    def test_terminal_refuses_local_folder_that_contains_private_settings(self):
+        self.machine("vault-base", "Stopped")
+        for protected in (self.engine.root, self.engine.vol, self.engine.root.parent):
+            self.folder = protected
+            with self.subTest(folder=protected.name), self.assertRaises(ValueError):
+                self.launch("refresh-copy", lambda *args, **kwargs: self.fail("Opened with protected folder"))
+
+    def test_terminal_refuses_protected_second_vm_names_after_trimming(self):
+        self.machine("vault-base", "Stopped")
+        for name in ("  roam-123456789abcde  ", "vault-base"):
+            self.enter = name
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.launch("second", lambda *args, **kwargs: self.fail("Opened a protected VM"))
 
     def test_cancelled_refresh_never_opens_terminal(self):
         self.machine("vault-base", "Stopped")

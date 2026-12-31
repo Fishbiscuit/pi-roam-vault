@@ -1,5 +1,5 @@
 """Transport for a preconfigured, dedicated, encrypted AI Vault installation."""
-import json,os,sys,subprocess,plistlib,time,stat,re,tempfile,difflib
+import contextlib,shutil,json,os,sys,subprocess,plistlib,time,stat,re,tempfile,difflib
 from pathlib import Path
 from tree import *
 HERE=Path(__file__).resolve().parent
@@ -34,6 +34,50 @@ def check_argv(argv):
     need(all(type(s)==str and re.fullmatch(r"[A-Za-z0-9_./+=-]{1,130}",s) and ".." not in s and not s.startswith("/") for s in argv[1:]))
     need(not any(s in ["-c","-e","--eval","--require","-r","--exec"] for s in argv))
     return argv
+# Existing installations keep a copy of the backend. Reject a new backend paired
+# with stale enrollment pins, even if the old upstream files still match them.
+CORE_SET = "c654a39b5a58388495c1d47cc7b4542e895fa8349d4a138878ff07f195dca68a"
+DESKTOP_SET = "2b3eb8dde7eabca97fcbef6605c6a65592cc82b5dfb01c586653dbfb5e931276"
+
+def verify_release(c):
+    for key, expected in (("pins",CORE_SET),("desktop",DESKTOP_SET)):
+        if key=="desktop" and key not in c:continue
+        need(digest(json.dumps(c[key],sort_keys=True).encode())==expected,"Enroll against the current AI Vault release")
+        for name,h in c[key].items():
+            need(digest(safe(Path(c["upstream"])/name).read_bytes())==h,"AI Vault version mismatch")
+
+def guard_project(c,source):
+    """Apply the pinned upstream host policy to the *real* project before copying."""
+    verify_release(c)
+    need(source.is_absolute() and source.resolve()==source and source.is_dir())
+    env=dict(HOME=c["home"],PATH=c["path"],LANG="en_US.UTF-8",AI_VAULT_VOL=c["volume"],
+             AI_VAULT_LIMA=str(Path(c["volume"])/"lima"),AI_VAULT_BUNDLE=c["bundle"],
+             AI_VAULT_HOME=c["upstream"],AI_VAULT_SERVICES=c["services"])
+    result=subprocess.run(["/bin/zsh","-f","-c",
+        'source "$AI_VAULT_HOME/shell/ai-sandbox.zsh" && _ai_vault_check_safe_dir "$1" "Pi Roam copy"',
+        "vault-guard",str(source)],cwd="/",env=env,stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+    need(result.returncode==0,"AI Vault rejected the project directory")
+
+@contextlib.contextmanager
+def transfer_source(root,vm,files):
+    """A stable upstream source identity, populated only while sending or comparing files."""
+    need(re.fullmatch("roam-[a-f0-9]{14}",vm))
+    slot=private(root)/("transfer-"+vm)
+    slot.mkdir(mode=0o700) # Interrupted or concurrent transactions require inspection.
+    identity=slot.lstat()
+    try:
+        target=slot/"source"
+        if files is None:target.mkdir(mode=0o700)
+        else:
+            materialize(target,files)
+            need(scan(target)==files)
+        yield target
+    finally:
+        # Never claim a pre-existing or replaced directory during cleanup.
+        need(os.path.samestat(identity,slot.lstat()) and shutil.rmtree.avoids_symlink_attacks)
+        shutil.rmtree(slot)
+
 class Engine:
     def __init__(self,root,alias):
         self.root=private(root)
@@ -51,6 +95,7 @@ class Engine:
         self.store=self.vol/"roam"/self.vm
         self.source=Path(self.project["source"])
         self.mirror=self.store/"source"
+        self.transfer=self.root/("transfer-"+self.vm)/"source"
         self.record=self.store/"manifest.json"
         self.stage=self.store/"reviews"
         self.base=c.get("base","vault-base")
@@ -85,7 +130,8 @@ class Engine:
         self.env=dict(HOME=str(self.home),USER=c["user"],LOGNAME=c["user"],LANG="en_US.UTF-8",
             SSL_CERT_FILE="/etc/ssl/cert.pem",PATH=c["path"],TMPDIR=c["tmp"],AI_VAULT_HOME=str(self.src),AI_VAULT_VOL=str(self.vol),
             AI_VAULT_BUNDLE=str(self.image),LIMA_HOME=str(self.lima),AI_VAULT_LIMA=str(self.lima),
-            AI_VAULT_RSYNC=c["rsync"],AI_VAULT_SERVICES=c["services"],ROAM_SOURCE=str(self.mirror),ROAM_VM=self.vm)
+            AI_VAULT_RSYNC=c["rsync"],AI_VAULT_SERVICES=c["services"],ROAM_SOURCE=str(self.transfer),ROAM_VM=self.vm,
+            AI_VAULT_SETTINGS=str(self.root/"ai-vault-settings.json"))
         need(all(x.startswith("/") for x in c["path"].split(":")))
         need(self.vol.parent==Path("/Volumes") and re.fullmatch("[A-Za-z0-9_-]+",self.vol.name))
         need(self.source.is_absolute() and self.source.resolve()==self.source )
@@ -98,9 +144,15 @@ class Engine:
                 need(len(parts)>=2 and parts[0]!="Library" and all(not x.startswith(".") for x in parts))
         need(not self.source.is_relative_to(self.image))
         need(not any(x.startswith(".") for x in self.source.parts))
-        for n,h in c["pins"].items():
-            need(digest(safe(self.src/n).read_bytes())==h)
-        need(set(c["pins"])==set("shell/ai-sandbox.zsh bin/ai-sandbox bin/ai-proxy bin/ai_vault_activity.py bin/ai-vault-stage.py config/copy-excludes".split()))
+        verify_release(c)
+    def check_transfer(self):
+        guard_project(self.c,self.source)
+        settings=self.root/"ai-vault-settings.json"
+        if os.path.lexists(settings):
+            policy=read(settings)
+            need(type(policy) is dict and policy.get("activity_log",True) is True and
+                 policy.get("activity_keep_days") is None,"Activity recording must be enabled without automatic deletion")
+        need(not os.path.lexists(self.transfer.parent),"An earlier transfer needs inspection")
     def mounted(self):
         if not self.vol.is_mount():return False
         info=plistlib.loads(subprocess.check_output(["/usr/bin/hdiutil","info","-plist"],env={"PATH":"/usr/bin:/bin"}))
@@ -137,9 +189,22 @@ class Engine:
         need(re.fullmatch("[a-f0-9-]{36}",boot))
         return boot
     def vault(self,op,*args,**kw):
-        return self.run("/bin/zsh","-f",HERE/"action.zsh",op,*args,**kw)
+        if op=="stop":
+            return self.run("/bin/zsh","-f",HERE/"action.zsh",op,*args,**kw)
+        need(op in ("copy","pull","run","providers"))
+        self.check_transfer()
+        # Reusing an initialized workspace needs only the identical directory
+        # name. Never send guest edits, excluded files or an unreviewed source.
+        files=None
+        if op in ("copy","pull"):
+            files=scan(self.mirror)
+            need(files==scan(self.source,True))
+        with transfer_source(self.root,self.vm,files) as target:
+            need(target==self.transfer)
+            return self.run("/bin/zsh","-f",HERE/"action.zsh",op,*args,**kw)
     def start(self,expected):
         before=self.status()["state"];need(before in ("New","Stopped"))
+        self.check_transfer()
         files=scan(self.source,True);need(manifest(files)==expected)
         if before=="New":
             base=checkcfg(self.machines()[self.base],self.base,template=True)
@@ -162,7 +227,7 @@ class Engine:
             self.prepare_clone()
 
         else:
-            need(read(self.record)["base"]==expected)
+            need(self.state()["base"]==expected)
         try:return self.boot(before,expected)
         except Exception:
             # Only roll back a start we initiated for a previously stopped clone.
@@ -198,7 +263,7 @@ class Engine:
         self.guest("check",boot)
         return boot
     def generation(self):
-        need(safe(self.vmstate/".copy-source").read_text().strip()==str(self.mirror))
+        need(safe(self.vmstate/".copy-source").read_text().rstrip("\n")==str(self.transfer))
         return safe(self.vmstate/".copy-generation").read_text().strip()
     def state(self):
         private(self.store);r=read(self.record)
@@ -246,7 +311,7 @@ class Engine:
         need(re.fullmatch("[a-f0-9]{20}",r["latest"]))
         dest=private(self.stage)/r["latest"]
         need(dest.resolve()==dest and manifest(scan(dest/"files"))==r["reviews"][-1])
-        need(self.run("python3","-I",self.src/"bin/ai-vault-stage.py","check",dest,self.mirror).strip()==str(self.vmstate))
+        need(self.run("python3","-I",self.src/"bin/ai-vault-stage.py","check",dest,self.transfer).strip()==str(self.vmstate))
         return dest/"files"
     def stage_copy(self,boot,revision):
         self.guest("check",boot);r=self.state()
@@ -256,7 +321,7 @@ class Engine:
         need(self.witness()==boot and self.state()==r)
         need(dest.resolve()==dest and manifest(scan(dest/"files"))==r["files"])
         for n in ["receipt.json","preview.txt"]:safe(dest/n)
-        need(self.run("python3","-I",self.src/"bin/ai-vault-stage.py","check",dest,self.mirror).strip()==str(self.vmstate))
+        need(self.run("python3","-I",self.src/"bin/ai-vault-stage.py","check",dest,self.transfer).strip()==str(self.vmstate))
         r["reviews"].append(revision);r["latest"]=dest.name;save(self.record,r)
         return dest.name
     def stop(self):

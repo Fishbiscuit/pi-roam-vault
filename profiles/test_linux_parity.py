@@ -152,7 +152,7 @@ class LinuxProfilesTest(unittest.TestCase):
         (self.host.upstream / "shell").mkdir(parents=True)
         (self.host.upstream / "bin").mkdir()
         (self.host.upstream / "config").mkdir()
-        for name in ("shell/ai-sandbox.zsh", "bin/ai-sandbox", "config/copy-excludes"):
+        for name in ("shell/ai-sandbox.zsh", "bin/ai-sandbox", "bin/ai-vault-stage.py", "config/copy-excludes"):
             shutil.copyfile(src / name, self.host.upstream / name)
         (self.host.upstream / "bin/ai-sandbox").chmod(0o700)
         record = self.work / "mock-witness.txt"

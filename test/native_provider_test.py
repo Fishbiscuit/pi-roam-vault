@@ -2,12 +2,15 @@
 
 from contextlib import contextmanager
 from dataclasses import replace
+from email.message import Message
 import http.client
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -194,9 +197,7 @@ class PinnedProvider(unittest.TestCase):
         class Remote:
             status=200
             reason="OK"
-            headers={}
-            def getheader(self,key,default=None):
-                return default
+            headers=Message()
             def getheaders(self):
                 return [("Content-Length","2")]
             def read(self,_):
@@ -244,6 +245,28 @@ class PinnedProvider(unittest.TestCase):
         self.assertNotIn("OpenAI-Organization",headers)
         self.assertNotIn(KEY,str(activity_log))
         self.assertEqual([data["provider"] for kind,data in activity_log if kind=="model"],["openai"])
+
+    def test_scope_exit_disconnects_an_accepted_idle_client(self):
+        started = threading.Event()
+        client = None
+        plan = provider.native_plan(engine())
+        spec = provider.checked_spec(self.upstream, plan)
+        class Observed(provider.guarded_handler(self.upstream, plan, CAPABILITY)):
+            def handle(self):
+                started.set()
+                super().handle()
+
+        with patch.object(provider, "guarded_handler", return_value=Observed):
+            try:
+                with provider.native_proxy(self.upstream, plan, spec, KEY, CAPABILITY, None) as port:
+                    client = socket.create_connection(("127.0.0.1", port), timeout=3)
+                    self.assertTrue(started.wait(3))
+                self.assertEqual(client.recv(1), b"")
+                with self.assertRaises(ConnectionRefusedError):
+                    socket.create_connection(("127.0.0.1", port), timeout=3)
+            finally:
+                if client is not None:
+                    client.close()
 
 
 if __name__=="__main__":

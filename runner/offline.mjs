@@ -28,7 +28,7 @@ const edits = [
 const test = ["bash", { command: testCommand, timeout: 20 }];
 const firstSteps = [
   test,
-  ["read", { path: target, offset: 116, limit: 68 }],
+  ["read", { path: target, offset: 117, limit: 68 }],
   ["edit", { path: target, edits: [edits[0]] }],
   test,
   ["edit", { path: target, edits: [edits[1]] }],
@@ -44,7 +44,7 @@ const firstPrompt = "Add Pi Roam compatibility to the activity parser. Preserve 
 const firstAnswer = "Updated the activity parser and verified four passing tests.";
 const followupVerification = `/usr/bin/python3 -I -B -c 'import sys;sys.path.insert(0,"bin");import ai_vault_activity as a;assert a.describe_tool("list_files",{"path":"src"})==("read","src");print("list_files classification verified")'`;
 const followupSteps = [
-  ["read", { path: target, offset: 116, limit: 68 }],
+  ["read", { path: target, offset: 117, limit: 68 }],
   test,
   ["edit", { path: target, edits: [followupEdit] }],
   ["bash", { command: testCommand + " && " + followupVerification, timeout: 20 }],
@@ -223,7 +223,7 @@ async function run(packageRoot, project, debugOutput) {
     const events = stdout.trimEnd().split("\n").map((line) => JSON.parse(line));
     const result = verifyEvents(events, steps, expectedTests, followup);
     const current = await readFile(join(workspace, target));
-    assert.equal(current.toString(), expected, "The file did not receive the exact two changes");
+    assert.equal(current.toString(), expected, "The parser did not match the reviewed fixture edits");
     assert.deepEqual(await Promise.all(checks.map((path) => readFile(join(workspace, path)))), originals);
     return { engine: "Pi coding agent", version: pkg.version, model: "offline scripted provider",
       platform: process.platform, architecture: process.arch, pid: child.pid, ...result, ...await session.commit(), edited: target,

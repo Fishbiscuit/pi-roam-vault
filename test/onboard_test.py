@@ -204,7 +204,7 @@ class OnboardTests(unittest.TestCase):
     def test_relay_rejects_existing_sample_with_nonmatching_test_file(self):
         self.args.chatgpt_relay = True
         self.args.model = "gpt-5.3-codex"
-        for name in onboard.read(onboard.HERE / "test/guest-observed.json")["source"]:
+        for name in onboard.read(onboard.HERE / "test/sample-source.json"):
             original = self.args.upstream / name
             project = self.args.project / name
             original.parent.mkdir(parents=True, exist_ok=True)

@@ -2,7 +2,21 @@
 
 The trial used Pi Roam 1.10.0 on Apple Silicon, the Pi 1.10.0 coding agent in an Ubuntu ARM64 VM and a public NetworkX 3.6.1 source export. The project contained **583 files** including a task description and a focused test driver. The agent received a task in ordinary chat. It chose its tools after owner approval.
 
-## Two live tasks
+## Security update on AI Vault 5bbe9b09
+
+The owner created a fresh machine in Pi Roam with the earlier reviewed NetworkX export, selected **Pi in Vault · Native**, granted a new session and approved [one optimization task](demo/third.json). The live model received no instructions about which tools to call. It read and edited [one file](demo/03-queue.patch). No Mac folder was mounted in the guest.
+
+| Check | What happened |
+| --- | --- |
+| Agent verification | Three command attempts failed. The guest lacked pytest. Pi wrote and ran focused traversal checks instead. The trace reports no full suite result from Pi. |
+| Owner review | The diff returned early at depth zero and avoided queuing nodes at the last level. The owner adopted those edits in Ubuntu. |
+| Separate tests | Roam's **Test** passed 129 shortest-path cases, 204 doctest examples and 8 depth cases. A separate guest verifier also passed all 341 checks and [16 queue checks](demo/queue_checks.py) on directed, undirected, simple and multigraph inputs. |
+| Reviewed pull | The staged snapshot passed the upstream receipt check. A separate Mac copy matched the reviewed guest across 583 files and passed all 341 checks. The previous export and original stayed intact. |
+| Controls | Missing and wrong relay credentials returned 401. Unexpected Host and browser Origin returned 403. Chat refused a stopped target. After reboot it required a new grant and passed 341 checks again with the model relay off. The owner revoked access, stopped the guest and locked the volume. |
+
+The upstream fixture run covered host guard sections 1–4, exclusions, pull, logs, activity, Python and shell service routing, and proxy limits. It skipped the installer, dashboard LAN probe and standalone live-VM activity script. Service fixtures used synthetic credentials. The optional desktop Terminal actions and Apple Container profile were not live-tested on this revision.
+
+## Earlier live tasks on AI Vault 654123f
 
 | Step | Observed result |
 | --- | --- |
@@ -15,11 +29,11 @@ The trial used Pi Roam 1.10.0 on Apple Silicon, the Pi 1.10.0 coding agent in an
 
 Both tasks used OpenAI through the Mac login. An earlier attempt timed out. The successful feature run preceded the switch to in-process native chat. The refactor used **Vault Local → Pi in Vault · Native** with the hardened relay. The login stayed on the Mac. The public package omits machine-specific startup and disk-unlock migration helpers. The live run used the installed build on the test Mac. Packaging checks did not repeat the paid or online model tasks.
 
-The [21-second video](media/pi-roam-vault.mp4) animates the recorded results. The published traces omit machine identifiers, credentials and raw conversations. The [offline replay](README.md#replay-the-networkx-trial) verifies both patches and runs the focused checks without a model or VM. It does not reproduce live routing, login or approvals.
+The [21-second video](media/pi-roam-vault.mp4) animates the recorded results. The published traces omit machine identifiers, credentials and raw conversations. The [offline replay](README.md#replay-the-networkx-trial) verifies all three patches and runs the focused checks without a model or VM. It does not reproduce live routing, login or approvals.
 
 ## Plugin checks
 
-The distribution passed **279 automated checks** across 222 Python tests, 40 Roam plugin tests and 17 isolated protocol tests. These cover roles, permissions, path and link rejection, stale approvals, replay, lifecycle and repair, staged changes, relay validation and cancellation. The additional local integrations and the 341 project checks above are counted separately.
+The distribution passed **293 automated checks** across 236 Python tests, 40 Roam plugin tests and 17 isolated protocol tests. These cover roles, permissions, path and link rejection, stale approvals, replay, lifecycle and repair, staged changes, relay validation and cancellation. The additional local integrations and the 341 project checks above are counted separately.
 
 The folder installation was also tested in a fresh Roam instance. The CLI installed the plugin, listed it as enabled and removed it. The instance was then stopped.
 

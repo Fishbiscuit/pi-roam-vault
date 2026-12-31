@@ -13,7 +13,7 @@ if __name__=='__main__':
     if not os.environ.get('AI_VAULT_TEST_RSYNC'):sys.exit('Set AI_VAULT_TEST_RSYNC to the full path of the trusted rsync binary.')
     py('run.py','check',*(['--tsc',os.environ['TSC_BIN']] if os.environ.get('TSC_BIN') else []))
     py('run.py','test')
-    for name in ('safety','provision_test','refresh_test','key_status_test','management_test','bootstrap_test',
+    for name in ('upstream_guard_test','safety','provision_test','refresh_test','key_status_test','management_test','bootstrap_test',
                  'large_test','interactive_test','native_provider_test','opencode_install_test','lifecycle_trial',
                  'desktop_test','desktop_linux_test','apply_test','activity_test','onboard_test','relay_test','session_test'):
         py('test/'+name+'.py')

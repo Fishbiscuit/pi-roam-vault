@@ -101,6 +101,14 @@ class NativeManagement(unittest.TestCase):
                 previous.replace(file)
         self.assertFalse(self.f.mutations)
 
+    def test_repair_refuses_unpinned_upstream_shell(self):
+        with patch.dict(self.v.c["pins"], {"shell/ai-sandbox.zsh": "0" * 64}):
+            key = self.review()
+            with self.assertRaises(ValueError):
+                self.approve(key)
+        self.assertFalse(self.f.event_list())
+        self.assertEqual(self.v.status(inspect_broken=True)["state"], "Broken")
+
     def test_not_stopped_not_success(self):
         with patch.object(management,"run_linux_shell"):
             with self.assertRaises(ValueError):self.approve(self.review())

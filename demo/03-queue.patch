@@ -1,0 +1,21 @@
+--- a/networkx/algorithms/dag.py
++++ b/networkx/algorithms/dag.py
+@@ -44,6 +44,8 @@
+         raise nx.NetworkXError(f"The node {source} is not in the graph.")
+     seen = {source}
+     result = set()
++    if depth_limit == 0:
++        return result
+     queue = deque([(source, 0)])
+     while queue:
+         node, depth = queue.popleft()
+@@ -57,7 +59,8 @@
+             if neighbor not in seen:
+                 seen.add(neighbor)
+                 result.add(neighbor)
+-                queue.append((neighbor, depth + 1))
++                if depth + 1 < depth_limit:
++                    queue.append((neighbor, depth + 1))
+     return result
+ 
+ 
