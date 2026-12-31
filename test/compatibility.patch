@@ -1,0 +1,20 @@
+--- a/bin/ai_vault_activity.py
++++ b/bin/ai_vault_activity.py
+@@ -118,7 +118,7 @@
+                 "run_shell_command", "run_command", "execute_command", "terminal", "write_stdin", "exec"},
+     "edit": {"edit", "write", "multiedit", "notebookedit", "patch", "apply_patch", "write_file", "replace",
+              "edit_file", "create_file", "str_replace_editor", "str_replace_based_edit_tool"},
+-    "read": {"read", "grep", "glob", "list", "ls", "read_file", "read_many_files", "list_directory", "list_dir",
++    "read": {"read", "grep", "glob", "find", "list", "ls", "read_file", "read_many_files", "list_directory", "list_dir",
+              "search_file_content", "grep_files", "view_image", "codesearch", "lsp"},
+     "web": {"webfetch", "websearch", "web_fetch", "web_search", "web_search_call", "google_web_search"},
+ }
+@@ -176,7 +176,7 @@
+ def agent_name(user_agent):
+     """The guest writes this header itself, so it is a hint and not proof."""
+     for pattern, name in (("claude-cli|claude-code", "Claude Code"), ("opencode", "OpenCode"), ("codex", "Codex"),
+-                          ("geminicli|gemini-cli", "Gemini CLI"), ("curl/", "curl")):
++                          ("geminicli|gemini-cli", "Gemini CLI"), (r"\bpi[- ]roam\b", "Pi Roam"), ("curl/", "curl")):
+         if re.search(pattern, (user_agent or "")[:300], re.I):
+             return name
+     return None

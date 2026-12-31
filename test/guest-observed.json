@@ -1,0 +1,42 @@
+{
+  "engine": "Pi coding agent",
+  "guest_and_stage": {
+    "LICENSE": "156787f532b30437917cb9160f1ca0bbdea3b5c214428467c53dec2a5dc72b2d",
+    "README.md": "0d5b5b763d731c2b2ee86c79571703ff92ab3049349c94c5e5f5a12230b0a659",
+    "bin/ai_vault_activity.py": "94c0e6783345aa53de12c87cd18c8a450d18d950ce4bdcf8f1c1dac6e68b5360",
+    "tests/test_roam.py": "a67910b030620236041b0b4b733f1c75f0881fdca6c1b90ce9e5b28ed4ded3d5",
+    "tests/verify-activity.py": "00336856f43589e5cb312681477b936a4bdd4c462c39b0ddf0582711008a41f7"
+  },
+  "independent_passes": 4,
+  "model": "offline scripted provider",
+  "node": "v22.24.0",
+  "node_sha256": "1c6d564647e74cc38562d7d7b163a7bd81261a67a2adbe2b535129f0b560a7a4",
+  "originals_intact": true,
+  "pi": "1.10.0",
+  "pi_child_pid_present": true,
+  "platform": "Linux ARM64",
+  "project": "AI Vault activity logger",
+  "reported_passes": [
+    2,
+    3,
+    4
+  ],
+  "runtime_files_verified": 98,
+  "source": {
+    "LICENSE": "156787f532b30437917cb9160f1ca0bbdea3b5c214428467c53dec2a5dc72b2d",
+    "README.md": "0d5b5b763d731c2b2ee86c79571703ff92ab3049349c94c5e5f5a12230b0a659",
+    "bin/ai_vault_activity.py": "5cc2b6b92397b85d5212c0e8311b4063c41333c7341aeca5120b0aa1c79d37fe",
+    "tests/test_roam.py": "a67910b030620236041b0b4b733f1c75f0881fdca6c1b90ce9e5b28ed4ded3d5",
+    "tests/verify-activity.py": "00336856f43589e5cb312681477b936a4bdd4c462c39b0ddf0582711008a41f7"
+  },
+  "tampered_duplicate_rejected": true,
+  "tools": [
+    "bash",
+    "read",
+    "edit",
+    "bash",
+    "edit",
+    "bash"
+  ],
+  "upstream_receipt_valid": true
+}

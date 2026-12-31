@@ -1,0 +1,29 @@
+{
+  "runtime": "Apple Container",
+  "image_reference": "127.0.0.1:1/pi-roam/ai-ephemeral:local",
+  "image_inspect_fingerprint": "3ceb366155a91ac8f134000899886fafb191221b1cf5dda17f5131db434f9a51",
+  "guest_witness": [
+    "Python 3.11.2",
+    "linux-arm64 parser_before=2/4 scoped_copy=true",
+    "linux-arm64 parser_after=4/4 no_ssh_forward=true",
+    "linux-arm64 writable_project=true"
+  ],
+  "copy_source_unchanged": true,
+  "temporary_containers_released": true,
+  "staged_intact": true,
+  "upstream_activity": {
+    "none": 0,
+    "live": 1,
+    "copy": 1
+  },
+  "scope": "Actual Linux microVM; no credentials; tests ran from disposable files",
+  "disposable_apply": {
+    "mode": "atomic copy exchange; original and previous destination retained",
+    "modified": [
+      "bin/ai_vault_activity.py"
+    ],
+    "tests_passed": 4
+  },
+  "image_manifest_index": "sha256:a789c585ba7ac82d6920fd1cafa91052188ac636e94fc5c99867066487480ff6",
+  "secrets_used": false
+}

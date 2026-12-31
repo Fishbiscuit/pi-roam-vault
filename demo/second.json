@@ -1,0 +1,64 @@
+{
+  "actions": [
+    {
+      "error": true,
+      "tool": "grep"
+    },
+    {
+      "error": false,
+      "target": true,
+      "tool": "read"
+    },
+    {
+      "error": true,
+      "tool": "edit"
+    },
+    {
+      "error": false,
+      "target": true,
+      "tool": "edit"
+    },
+    {
+      "error": true,
+      "tool": "find"
+    },
+    {
+      "error": false,
+      "tool": "ls"
+    },
+    {
+      "error": false,
+      "target": false,
+      "tool": "read"
+    },
+    {
+      "error": false,
+      "suite": true,
+      "tool": "bash"
+    }
+  ],
+  "bounded_traversal": true,
+  "changed": [
+    "networkx/algorithms/dag.py"
+  ],
+  "diff_sha256": "8f4a3ea6075b62826e8f6558f94d3be2b57d9babf99dca81851fe6f6d6e0f62d",
+  "guest_and_stage_match": true,
+  "independent_suite": {
+    "new_depth_cases": 8,
+    "upstream_doctests": 204,
+    "upstream_tests": 129
+  },
+  "original": "38f82b3ad9ca255330c6ed80c411963d9c8eeed8baa976baa67e7b4ac3bc1404",
+  "pi_suite": {
+    "new_depth_cases": 8,
+    "upstream_doctests": 204,
+    "upstream_tests": 129
+  },
+  "prior_export_intact": true,
+  "prior_reviewed": "9c78eaceb839c0bc5a108487ca7de8c51c75a2f1033d2fc698d2b71e93515015",
+  "reviewed": "76599406af8e4f30ef8f553aa8635149df8426caff3724716fca670f78b713cf",
+  "shared_helper": "_depth_limited_traversal",
+  "source_intact": true,
+  "staged_files": 583,
+  "prompt": "Refactor the duplicated depth-limited traversal in NetworkX ancestors and descendants into one shared private helper. Document the depth_limit parameter in both functions, keep all behavior and verify the project tests in TRIAL.md. Change only networkx/algorithms/dag.py."
+}

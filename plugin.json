@@ -1,0 +1,12 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "qz.aivault",
+  "version": "0.10.1-alpha.1",
+  "title": "AI Vault",
+  "description": "Owner-approved Ubuntu projects, tool access and reviewed snapshots with AI Vault.",
+  "requires": [
+    "pi.environments",
+    "pi.providers"
+  ],
+  "icon": "memory"
+}

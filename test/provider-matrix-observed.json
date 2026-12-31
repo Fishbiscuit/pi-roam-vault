@@ -1,0 +1,67 @@
+{
+  "checks": [
+    {
+      "provider": "openai",
+      "opencode_sdk": "openai",
+      "streamed_tls_requests": 4,
+      "accepted_pinned_routes": 2,
+      "credential_replacement": true,
+      "approval_unchanged_only": true,
+      "wrong_model_rejected": true,
+      "invalid_reference_rejected": "cross-workspace item reference",
+      "old_capability_rejected_after_exit_and_reopen": true,
+      "activity_credential_free": true
+    },
+    {
+      "provider": "anthropic",
+      "opencode_sdk": "anthropic",
+      "streamed_tls_requests": 4,
+      "accepted_pinned_routes": 2,
+      "credential_replacement": true,
+      "approval_unchanged_only": true,
+      "wrong_model_rejected": true,
+      "invalid_reference_rejected": "alternate model reference",
+      "old_capability_rejected_after_exit_and_reopen": true,
+      "activity_credential_free": true
+    },
+    {
+      "provider": "gemini",
+      "opencode_sdk": "google",
+      "streamed_tls_requests": 4,
+      "accepted_pinned_routes": 2,
+      "credential_replacement": true,
+      "approval_unchanged_only": true,
+      "wrong_model_rejected": true,
+      "invalid_reference_rejected": "alternate model reference",
+      "old_capability_rejected_after_exit_and_reopen": true,
+      "activity_credential_free": true
+    },
+    {
+      "provider": "openrouter",
+      "opencode_sdk": "openrouter",
+      "streamed_tls_requests": 4,
+      "accepted_pinned_routes": 2,
+      "credential_replacement": true,
+      "approval_unchanged_only": true,
+      "wrong_model_rejected": true,
+      "invalid_reference_rejected": "cross-workspace item reference",
+      "old_capability_rejected_after_exit_and_reopen": true,
+      "activity_credential_free": true
+    },
+    {
+      "provider": "ollama",
+      "opencode_sdk": "ollama-cloud",
+      "streamed_tls_requests": 5,
+      "accepted_pinned_routes": 3,
+      "credential_replacement": true,
+      "approval_unchanged_only": true,
+      "wrong_model_rejected": true,
+      "invalid_reference_rejected": "cross-workspace item reference",
+      "old_capability_rejected_after_exit_and_reopen": true,
+      "activity_credential_free": true
+    }
+  ],
+  "providers": 5,
+  "tls_fixture_requests": 21,
+  "test_scope": "Final OpenCode guest config branch, real pinned AI Vault proxy, synthetic loopback TLS; Keychain and SSH mocked"
+}

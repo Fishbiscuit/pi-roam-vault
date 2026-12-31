@@ -1,0 +1,10 @@
+{
+  "bin/ai-vault-ui.py": "09e1a997a3dc67f2f7fb1caa52482676c4bb685d64e7e373bdc2303d997ab10f",
+  "bin/ai_vault_actions.py": "a42de8e44fbc2b72059e7f901ec4486be9be2f2dbaad915c3b0f45e659844cdd",
+  "bin/ai-vault-git-fingerprint.py": "c13e7822441fe9c4a356263ea10b7d441e016440ef54dfbc2f340db8b3270192",
+  "ui/index.html": "2479fa87545fe4f2dacb333fae65bffc1396641c79600983dfc4365ecc600f8e",
+  "ui/app.js": "ef7ab3d7b5f7693ec823adcecec167ad9096bb42c25a476e44837ff66c415176",
+  "ui/style.css": "f966a58461cd7e37c6d01ff8987484166bf20f1687256f8a58e0e50db50c2107",
+  "ui/icon.icns": "627f6406655db0e60722bd924ad4112684d4d65bf944dbae9810eed15398257f",
+  "ui/icon.svg": "7cc7a925de4e6923ef3c9d60bfca5c6eb982c202db866d87dfc2ba920353da7d"
+}

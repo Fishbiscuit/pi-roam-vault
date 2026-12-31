@@ -1,0 +1,49 @@
+{
+  "prompt": "Add the optional depth_limit feature for NetworkX ancestors and descendants described in TRIAL.md, and verify it against the project tests.",
+  "turns": 1,
+  "actions": [
+    {
+      "tool": "find",
+      "error": true
+    },
+    {
+      "tool": "ls",
+      "error": false
+    },
+    {
+      "tool": "read",
+      "error": false,
+      "target": false
+    },
+    {
+      "tool": "read",
+      "error": false,
+      "target": true
+    },
+    {
+      "tool": "edit",
+      "error": true,
+      "target": true
+    },
+    {
+      "tool": "edit",
+      "error": false,
+      "target": true
+    },
+    {
+      "tool": "bash",
+      "error": true,
+      "suite": false
+    },
+    {
+      "tool": "edit",
+      "error": false,
+      "target": true
+    },
+    {
+      "tool": "bash",
+      "error": false,
+      "suite": true
+    }
+  ]
+}
